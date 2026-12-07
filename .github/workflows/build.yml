@@ -1,0 +1,25 @@
+name: Compilar LIRA-8
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - name: Compilar
+        run: cmake --build build --config Release --target LIRA8_VST3 LIRA8_CLAP LIRA8_Standalone --parallel
+      - name: Empaquetar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force LIRA-8 | Out-Null
+          Copy-Item -Recurse "build/LIRA8_artefacts/Release/VST3/LIRA-8.vst3" LIRA-8/
+          Copy-Item "build/LIRA8_artefacts/Release/CLAP/LIRA-8.clap" LIRA-8/
+          Copy-Item "build/LIRA8_artefacts/Release/Standalone/LIRA-8.exe" LIRA-8/
+          Copy-Item README.md LIRA-8/LEEME.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LIRA-8-Windows
+          path: LIRA-8
