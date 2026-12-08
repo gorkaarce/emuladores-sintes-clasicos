@@ -27,7 +27,7 @@ LiraProcessor::LiraProcessor()
     for (int i = 0; i < NUM_F; ++i) fp[i] = apvts.getRawParameterValue(F_ID[i]);
     for (int i = 0; i < NUM_S; ++i) sp[i] = apvts.getRawParameterValue(S_ID[i]);
     for (int i = 0; i < 6; ++i) tp[i] = apvts.getRawParameterValue(TOG_ID[i]);
-    presets = juce::JSON::parse(juce::String::fromUTF8(PRESETS_JSON))["presets"];
+    presets = juce::JSON::parse(juce::String::fromUTF8(PRESETS_JSON));
     if (auto* o = presets.getDynamicObject()) for (auto& p : o->getProperties()) presetNames.add(p.name.toString());
     for (int v = 0; v < 8; ++v) { for (int s = 0; s < 16; ++s) engine.grid[v][s] = 0; engine.pads[v] = 0; engine.lit[v] = 0; }
     loadPreset(0);

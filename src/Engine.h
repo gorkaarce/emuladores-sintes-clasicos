@@ -87,7 +87,7 @@ private:
     DelayLine d1, d2, pL, pR, chL, chR, fzL, fzR;
     juce::dsp::Convolution conv { juce::dsp::Convolution::NonUniform { 512 } };
     juce::AudioBuffer<float> work, revBuf;
-    float curIrSize = -1; int sustain = 0, rr = 0; float bendCents = 0;
+    bool first = true; float curIrSize = -1; int sustain = 0, rr = 0; float bendCents = 0;
     // secuenciador
     double intPos = 0; long lastIdx = -1; bool wasRunning = false; juce::Random rnd;
     int noteVoice[128]; bool susp[128]; int padState[8] {}; float envF = 0;

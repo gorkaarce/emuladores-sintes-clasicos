@@ -29,6 +29,9 @@ juce_add_plugin(LIRA8
 juce_generate_juce_header(LIRA8)
 
 target_sources(LIRA8 PRIVATE src/Engine.cpp src/PluginProcessor.cpp src/PluginEditor.cpp)
+if(MSVC)
+  target_compile_options(LIRA8 PRIVATE /utf-8)
+endif()
 target_compile_definitions(LIRA8 PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(LIRA8 PRIVATE juce::juce_audio_utils juce::juce_dsp
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
@@ -36,3 +39,4 @@ target_link_libraries(LIRA8 PRIVATE juce::juce_audio_utils juce::juce_dsp
 clap_juce_extensions_plugin(TARGET LIRA8
   CLAP_ID "com.emuladores.lira8"
   CLAP_FEATURES instrument synthesizer stereo)
+
