@@ -214,7 +214,7 @@ void PerkProcessor::setStateInformation(const void* data, int size) {
         const auto tr = k.getChild(t); kit.mach[t] = juce::jlimit(0, NUM_MACH - 1, (int) tr.getProperty("m")); kit.shape[t] = (int) tr.getProperty("sh");
         kit.len[t] = juce::jlimit(1, MAXLEN, (int) tr.getProperty("len", 16)); kit.mute[t] = (bool) tr.getProperty("mute"); names[t] = tr.getProperty("name", DEF_NAME[t]).toString();
         auto P = juce::StringArray::fromTokens(tr.getProperty("P").toString(), ",", ""); for (int i = 0; i < juce::jmin(NP, P.size()); ++i) kit.P[t][i] = P[i].getFloatValue();
-        const auto s = tr.getProperty("st").toString(); for (int i = 0; i < MAXLEN; ++i) { kit.st[t][i] = i < s.length() ? (uint8_t) juce::jlimit(0, 2, s[i] - '0') : 0; kit.clearLocks(t, i); }
+        const auto s = tr.getProperty("st").toString(); for (int i = 0; i < MAXLEN; ++i) { kit.st[t][i] = i < s.length() ? (uint8_t) juce::jlimit(0, 2, (int) s[i] - (int) '0') : 0; kit.clearLocks(t, i); }
         for (auto& e : juce::StringArray::fromTokens(tr.getProperty("lk").toString(), ";", "")) { auto f = juce::StringArray::fromTokens(e, ":", "");
             if (f.size() == 3) { const int i = f[0].getIntValue(), q = f[1].getIntValue(); if (i >= 0 && i < MAXLEN && q >= 0 && q < NP) kit.lk[t][i][q] = f[2].getFloatValue(); } }
     }
