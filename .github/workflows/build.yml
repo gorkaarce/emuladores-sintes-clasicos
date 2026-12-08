@@ -10,11 +10,11 @@ jobs:
       - name: Configurar
         run: cmake -B build -A x64
       - name: Compilar
-        run: cmake --build build --config Release --target LIRIO8_VST3 LIRIO8_CLAP LIRIO8_Standalone ACIDA_VST3 ACIDA_CLAP ACIDA_Standalone --parallel
+        run: cmake --build build --config Release --target LIRIO8_VST3 LIRIO8_CLAP LIRIO8_Standalone ACIDA_VST3 ACIDA_CLAP ACIDA_Standalone PERKUSIO_VST3 PERKUSIO_CLAP PERKUSIO_Standalone --parallel
       - name: Empaquetar
         shell: pwsh
         run: |
-          foreach ($p in @(@{d='lirio8';t='LIRIO8';n='Lirio-8'}, @{d='acida';t='ACIDA';n='Acida BL-1'})) {
+          foreach ($p in @(@{d='lirio8';t='LIRIO8';n='Lirio-8'}, @{d='acida';t='ACIDA';n='Acida BL-1'}, @{d='perkusio';t='PERKUSIO';n='Perkusio-16'})) {
             $o = "Emuladores/$($p.n)"
             New-Item -ItemType Directory -Force $o | Out-Null
             $a = "build/$($p.d)/$($p.t)_artefacts/Release"

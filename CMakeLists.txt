@@ -15,3 +15,4 @@ FetchContent_MakeAvailable(clap-juce-extensions)
 
 add_subdirectory(lirio8)
 add_subdirectory(acida)
+add_subdirectory(perkusio)
