@@ -1,23 +1,22 @@
-# Lirio-8
+# Emuladores
 
-Sintetizador de drones de 8 voces, en versión nativa: **VST3**, **CLAP** y aplicación suelta (**.exe**).
+Sintetizadores en versión nativa para Windows: **VST3**, **CLAP** y aplicación suelta (**.exe**).
+
+- **Lirio-8**: sintetizador de drones de 8 voces, con pedales y secuenciador.
+- **Acida BL-1**: bajo ácido de una voz con secuenciador de 16 pasos, distorsión y delay.
 
 ## Descargar
-Pestaña **Actions** → última ejecución en verde → al final, **Lirio-8-Windows** (zip).
+Pestaña **Actions** → última ejecución en verde → al final, **Emuladores-Windows** (zip).
 
 ## Instalar
-- **VST3**: copia la carpeta `Lirio-8.vst3` a `C:\Program Files\Common Files\VST3\`
-- **CLAP**: copia `Lirio-8.clap` a `C:\Program Files\Common Files\CLAP\`
-- **Suelto**: abre `Lirio-8.exe` directamente (Opciones → elige el driver ASIO o Windows Audio y las salidas).
+- **VST3**: copia cada carpeta `.vst3` a `C:\Program Files\Common Files\VST3\`
+- **CLAP**: copia cada `.clap` a `C:\Program Files\Common Files\CLAP\`
+- **Suelto**: abre el `.exe` directamente (Options → elige el driver y las salidas).
 
 En Bitwig: Ajustes → Ubicaciones → Plug-ins → volver a escanear.
 
-## Controles
-- 8 voces con afinación, pads, Sharp/Mod por pareja y fuente de modulación (LFO, realimentación, pareja).
-- Hyper LFO, retardo modulado con distorsión, filtros LPF/HPF.
-- Pedales: coro, phaser, eco de cinta, congelador y reverb.
-- Secuenciador 8×16 (patrón o melodía con escalas), reloj interno o del host.
-- MIDI: modo Disparo (nota → voz) o Afinar (nota → afinación), sustain y pitch bend.
-- Entrada de audio: mete el micro por los pedales o por el retardo.
+## Acida BL-1: teclado del ordenador
+A W S E D F T G Y H U J K escriben notas en el paso seleccionado · Z/X octava · C acento · V slide · B ligada · N silencio · ← → paso · espacio RUN/STOP.
+Con **Reloj → Host** sigue el play y el tempo de Bitwig. **Notas MIDI → Tocar** toca en directo (velocidad ≥ 100 = acento, legato = slide); **Transponer** transpone el patrón desde C3.
 
-Uso personal. Hecho con JUCE (licencia AGPL / personal).
+Uso personal. Hecho con JUCE.

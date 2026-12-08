@@ -1,4 +1,4 @@
-name: Compilar Lirio-8
+name: Compilar emuladores
 on:
   push:
   workflow_dispatch:
@@ -10,16 +10,20 @@ jobs:
       - name: Configurar
         run: cmake -B build -A x64
       - name: Compilar
-        run: cmake --build build --config Release --target LIRIO8_VST3 LIRIO8_CLAP LIRIO8_Standalone --parallel
+        run: cmake --build build --config Release --target LIRIO8_VST3 LIRIO8_CLAP LIRIO8_Standalone ACIDA_VST3 ACIDA_CLAP ACIDA_Standalone --parallel
       - name: Empaquetar
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force Lirio-8 | Out-Null
-          Copy-Item -Recurse "build/LIRIO8_artefacts/Release/VST3/Lirio-8.vst3" Lirio-8/
-          Copy-Item "build/LIRIO8_artefacts/Release/CLAP/Lirio-8.clap" Lirio-8/
-          Copy-Item "build/LIRIO8_artefacts/Release/Standalone/Lirio-8.exe" Lirio-8/
-          Copy-Item README.md Lirio-8/LEEME.md
+          foreach ($p in @(@{d='lirio8';t='LIRIO8';n='Lirio-8'}, @{d='acida';t='ACIDA';n='Acida BL-1'})) {
+            $o = "Emuladores/$($p.n)"
+            New-Item -ItemType Directory -Force $o | Out-Null
+            $a = "build/$($p.d)/$($p.t)_artefacts/Release"
+            Copy-Item -Recurse "$a/VST3/$($p.n).vst3" $o/
+            Copy-Item "$a/CLAP/$($p.n).clap" $o/
+            Copy-Item "$a/Standalone/$($p.n).exe" $o/
+          }
+          Copy-Item README.md Emuladores/LEEME.md
       - uses: actions/upload-artifact@v4
         with:
-          name: Lirio-8-Windows
-          path: Lirio-8
+          name: Emuladores-Windows
+          path: Emuladores
