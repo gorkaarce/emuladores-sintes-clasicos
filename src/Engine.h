@@ -99,7 +99,7 @@ public:
     std::atomic<int> pads[8];          // pulsaciones desde la interfaz
     std::atomic<int> uiStep { -1 };
     std::atomic<int> lit[8];
-    std::atomic<bool> gridChanged { false };
+    std::atomic<bool> gridChanged { false }; std::atomic<bool> mutateReq { false }; std::atomic<double> bpmNow { 72 }; std::atomic<bool> hostClock { false };
     juce::AbstractFifo scopeFifo { 4096 }; std::vector<float> scopeBuf = std::vector<float>(4096);
     std::atomic<float> inLevel { 0 };
     void resetSeq() { intPos = 0; lastIdx = -1; }

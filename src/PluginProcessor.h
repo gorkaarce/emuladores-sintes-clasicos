@@ -27,6 +27,7 @@ public:
     void loadPreset(int i);
     void randomGrid();
     void clearGrid();
+    void fitDrones();
     juce::AudioProcessorValueTreeState apvts;
     lira::Engine engine;
     juce::StringArray presetNames;

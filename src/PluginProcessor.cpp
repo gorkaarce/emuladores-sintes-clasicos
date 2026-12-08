@@ -105,6 +105,14 @@ void LiraProcessor::randomGrid() {
 }
 void LiraProcessor::clearGrid() { for (int v = 0; v < 8; ++v) for (int s = 0; s < 16; ++s) engine.grid[v][s] = 0; engine.gridChanged = true; }
 
+void LiraProcessor::fitDrones() {
+    const int oct = 2 + (int) sp[S_oct]->load(), root = (int) sp[S_root]->load(); const int b = 12 * oct + root;
+    auto m2f = [](float m) { return 440.f * std::exp2((m - 69.f) / 12.f); };
+    const float f[4] = { m2f((float) b), m2f((float) b) * 1.004f, m2f((float) b + 7), m2f((float) b + 7) * 1.003f };
+    for (int i = 0; i < 4; ++i) { const float x = juce::jlimit(20.f, 2560.f, f[i]);
+        if (auto* p = apvts.getParameter(F_ID[F_tune0 + i])) p->setValueNotifyingHost(std::log(x / 20.f) / std::log(128.f)); }
+}
+
 juce::String LiraProcessor::gridToString() const {
     juce::String s; for (int v = 0; v < 8; ++v) for (int st = 0; st < 16; ++st) s << (engine.grid[v][st] ? "1" : "0"); return s;
 }

@@ -172,6 +172,33 @@ void Scope::paint(juce::Graphics& g) {
     g.setColour(C::edge); g.drawRoundedRectangle(r.reduced(.5f), 4.f, 1.f);
 }
 
+void Lcd::paint(juce::Graphics& g) {
+    auto r = getLocalBounds().toFloat();
+    g.setColour(juce::Colour(0xff1a0d06)); g.fillRoundedRectangle(r, 4.f);
+    g.setColour(C::edge); g.drawRoundedRectangle(r.reduced(.5f), 4.f, 1.f);
+    const bool host = proc.engine.hostClock.load();
+    g.setColour(C::led); g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 20.f, juce::Font::bold));
+    g.drawText(juce::String(juce::roundToInt(proc.engine.bpmNow.load())) + " BPM", r.reduced(8.f, 0.f), juce::Justification::centredRight);
+    g.setColour(C::dim); g.setFont(juce::FontOptions(10.f));
+    g.drawText(host ? "RELOJ HOST" : "RELOJ INTERNO", r.reduced(8.f, 0.f), juce::Justification::centredLeft);
+}
+
+static const char* const KEYMAP = "asdfghjk";
+bool LiraEditor::keyPressed(const juce::KeyPress& k) {
+    if (k.getKeyCode() == juce::KeyPress::spaceKey) { if (auto* p = proc.apvts.getParameter("run")) p->setValueNotifyingHost(p->getValue() > .5f ? 0.f : 1.f); return true; }
+    const juce::juce_wchar ch = juce::CharacterFunctions::toLowerCase(k.getTextCharacter());
+    for (int i = 0; i < 8; ++i) if (ch == KEYMAP[i] || ch == (juce::juce_wchar) ('1' + i)) return true;
+    return false;
+}
+bool LiraEditor::keyStateChanged(bool) {
+    bool used = false;
+    for (int i = 0; i < 8; ++i) {
+        const bool d = juce::KeyPress::isKeyCurrentlyDown(KEYMAP[i]) || juce::KeyPress::isKeyCurrentlyDown(KEYMAP[i] - 32) || juce::KeyPress::isKeyCurrentlyDown('1' + i);
+        if (d != keyDown[i]) { keyDown[i] = d; if (d) proc.engine.pads[i] |= 2; else proc.engine.pads[i] &= ~2; used = true; }
+    }
+    return used;
+}
+
 // ---------------- editor
 Knob* LiraEditor::addK(const juce::String& id, bool big) {
     int idx = 0; for (int i = 0; i < NUM_F; ++i) if (id == F_ID[i]) idx = i;
@@ -212,18 +239,23 @@ LiraEditor::LiraEditor(LiraProcessor& p) : AudioProcessorEditor(p), proc(p) {
     nextB.onClick = [this] { proc.loadPreset((proc.currentPreset + 1) % proc.presetNames.size()); };
     randB.onClick = [this] { proc.randomGrid(); grid.repaint(); };
     clearB.onClick = [this] { proc.clearGrid(); grid.repaint(); };
-    for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevB, &nextB, &randB, &clearB }) content.addAndMakeVisible(c);
+    mutB.onClick = [this] { proc.engine.mutateReq = true; };
+    fitB.onClick = [this] { proc.fitDrones(); };
+    for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevB, &nextB, &randB, &clearB, &mutB, &fitB, &lcd }) content.addAndMakeVisible(c);
+    for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevB, &nextB, &randB, &clearB, &mutB, &fitB }) c->setWantsKeyboardFocus(false);
+    setWantsKeyboardFocus(true);
     setResizable(true, true); setResizeLimits(W / 2, H / 2, W * 2, H * 2);
     if (auto* c = getConstrainer()) c->setFixedAspectRatio((double) W / (double) H);
     setSize(W, H);
     startTimerHz(30);
+    juce::MessageManager::callAsync([sp = juce::Component::SafePointer<LiraEditor>(this)] { if (sp) sp->grabKeyboardFocus(); });
 }
 LiraEditor::~LiraEditor() { stopTimer(); setLookAndFeel(nullptr); }
 
 void LiraEditor::timerCallback() {
     scope.pull();
     if (proc.presetChanged.exchange(false)) presetBox.setSelectedItemIndex(proc.currentPreset, juce::dontSendNotification);
-    grid.repaint(); for (auto* p : pads) p->repaint();
+    grid.repaint(); lcd.repaint(); for (auto* p : pads) p->repaint();
 }
 
 void LiraEditor::paint(juce::Graphics& g) {
@@ -271,7 +303,8 @@ void LiraEditor::resized() {
     sAt("mPool", 22, 756, 96); sAt("seqSync", 122, 756, 80); sAt("root", 206, 756, 60);
     sAt("scale", 316, 632, 150);
     grid.setBounds(316, 676, 480, 124);
-    runB->setBounds(810, 628, 80, 80); randB.setBounds(806, 720, 90, 30); clearB.setBounds(806, 760, 90, 30);
+    runB->setBounds(810, 618, 80, 76); randB.setBounds(806, 700, 90, 28); mutB.setBounds(806, 734, 90, 28); clearB.setBounds(806, 768, 90, 28);
+    fitB.setBounds(476, 646, 130, 24); lcd.setBounds(616, 638, 180, 32);
     PN["fil"]->setBounds(920, 610, 390, 200);
     row({ "lpF", "lpQ", "hpF", "hpQ", "fMod" }, 932, 632); kAt("inGain", 1212, 632);
     sAt("fSlope", 936, 730, 120); sAt("inDest", 1080, 730, 120);

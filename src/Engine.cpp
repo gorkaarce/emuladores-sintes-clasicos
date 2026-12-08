@@ -124,7 +124,7 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
     for (int i = 0; i < 8; ++i) { auto& v = V[(size_t) i]; const float pv = F[F_tune0 + i];
         if (std::abs(pv - v.lastParam) > 1e-6f) { if (v.lastParam < 0) v.freq = em(pv, 20, 2560); v.lastParam = pv; v.target = em(pv, 20, 2560); v.glideC = 1.f - std::exp(-1.f / (.02f * f)); } }
     // pads de la interfaz
-    for (int i = 0; i < 8; ++i) { const int want = pads[i].load(); if (want != padState[i]) { pressVoice(i, want != 0); padState[i] = want; } }
+    for (int i = 0; i < 8; ++i) { const int want = pads[i].load() != 0 ? 1 : 0; if (want != padState[i]) { pressVoice(i, want != 0); padState[i] = want; } }
     // LFOs
     float la = em(F[F_lfoA], .02f, 60.f), lb = em(F[F_lfoB], .02f, 60.f); if (P.s[S_lfoSync] == 1) lb = la * juce::jmax(1.f, std::round(lb / la));
     const bool lfoMul = P.s[S_lfoMode] == 1;
@@ -139,7 +139,8 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
     const double stepBeats = DIVB[P.s[S_div]]; const int L = LENS[P.s[S_len]];
     const bool useHost = P.s[S_seqSync] == 1; const bool running = useHost ? hostPlaying : P.run;
     const double bpm = useHost ? (hostBpm > 0 ? hostBpm : 120.0) : (10.0 + F[F_bpm] * 170.0);
-    const double stepSamples = stepBeats * 60.0 / bpm * fs;
+    const double stepSamples = stepBeats * 60.0 / bpm * fs; bpmNow = bpm; hostClock = useHost;
+    if (mutateReq.exchange(false)) { evolve(P); evolve(P); }
     const double seqInc = 1.0 / stepSamples;
     if (running && !wasRunning) { intPos = 0; lastIdx = -1000000; }
     if (!running && wasRunning) { uiStep = -1; for (auto& v : V) v.seqLeft = 0; }

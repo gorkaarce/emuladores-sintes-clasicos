@@ -51,8 +51,8 @@ class Pad : public juce::Component {
 public:
     Pad(LiraProcessor& p, int v) : proc(p), voice(v) {}
     void paint(juce::Graphics&) override;
-    void mouseDown(const juce::MouseEvent&) override { proc.engine.pads[voice] = 1; repaint(); }
-    void mouseUp(const juce::MouseEvent&) override { proc.engine.pads[voice] = 0; repaint(); }
+    void mouseDown(const juce::MouseEvent&) override { proc.engine.pads[voice] |= 1; repaint(); }
+    void mouseUp(const juce::MouseEvent&) override { proc.engine.pads[voice] &= ~1; repaint(); }
     LiraProcessor& proc; int voice;
 };
 
@@ -75,14 +75,24 @@ public:
     LiraProcessor& proc; std::array<float, 512> buf {}; int w = 0;
 };
 
+class Lcd : public juce::Component {
+public:
+    explicit Lcd(LiraProcessor& p) : proc(p) {}
+    void paint(juce::Graphics&) override;
+    LiraProcessor& proc;
+};
+
 class LiraEditor : public juce::AudioProcessorEditor, private juce::Timer {
 public:
     explicit LiraEditor(LiraProcessor&);
     ~LiraEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
+    bool keyStateChanged(bool) override;
 private:
     void timerCallback() override;
+    bool keyDown[8] {};
     LiraProcessor& proc;
     LiraLook look;
     juce::Component content;
@@ -94,7 +104,8 @@ private:
     SeqGrid grid { proc };
     Scope scope { proc };
     juce::ComboBox presetBox;
-    juce::TextButton prevB { "<" }, nextB { ">" }, randB { "Aleatorio" }, clearB { "Borrar" };
+    juce::TextButton prevB { "<" }, nextB { ">" }, randB { "Aleatorio" }, clearB { "Borrar" }, mutB { "Mutar" }, fitB { "Afinar drones" };
+    Lcd lcd { proc };
     Pedal* runB = nullptr;
     std::map<juce::String, Knob*> K; std::map<juce::String, Switch*> S; std::map<juce::String, Panel*> PN;
     Knob* addK(const juce::String& id, bool big = false);
