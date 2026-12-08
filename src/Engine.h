@@ -51,6 +51,36 @@ struct DelayLine {
     }
 };
 
+
+// Reverb algorítmica (red de retardos realimentada, 8 líneas): coste constante, sin picos de CPU
+struct FDN {
+    DelayLine line[8]; DelayLine ap[4]; float lp[8] {}; float apG = .6f; double fs = 48000;
+    static constexpr float BASE[8] = { .0297f, .0371f, .0411f, .0437f, .0533f, .0599f, .0677f, .0733f };
+    static constexpr float APL[4] = { .0047f, .0036f, .0127f, .0093f };
+    float scale = 1, gain[8] {}, damp = .5f; double modPh = 0;
+    void prepare(double sr) { fs = sr; for (auto& l : line) l.init((int) (sr * .25)); for (int i = 0; i < 4; ++i) ap[i].init((int) (sr * .02)); }
+    void clear() { for (auto& l : line) l.clear(); for (auto& a : ap) a.clear(); for (auto& z : lp) z = 0; }
+    void set(float sizeNorm, float t60, float dampHz) {
+        scale = .5f + sizeNorm * 2.f;
+        for (int i = 0; i < 8; ++i) gain[i] = std::pow(10.f, -3.f * BASE[i] * scale / t60);
+        damp = 1.f - std::exp(-juce::MathConstants<float>::twoPi * dampHz / (float) fs);
+    }
+    inline void tick(float inL, float inR, float& outL, float& outR) {
+        float x = (inL + inR) * .5f;
+        for (int i = 0; i < 4; ++i) { const float d = ap[i].read(APL[i] * (float) fs); const float v = x + apG * d; ap[i].push(v); x = d - apG * v; }
+        modPh += .3 / fs; if (modPh >= 1) modPh -= 1; const float md = std::sin(juce::MathConstants<float>::twoPi * (float) modPh) * .0008f * (float) fs;
+        float y[8];
+        for (int i = 0; i < 8; ++i) { const float len = BASE[i] * scale * (float) fs + (i & 1 ? md : -md);
+            float v = line[i].read(len); lp[i] += (v - lp[i]) * damp; y[i] = lp[i] * gain[i]; }
+        // matriz de Hadamard 8x8 (normalizada)
+        float a[8]; for (int i = 0; i < 8; ++i) a[i] = y[i];
+        for (int h = 1; h < 8; h <<= 1) for (int i = 0; i < 8; i += h * 2) for (int j = i; j < i + h; ++j) { const float u = a[j], w = a[j + h]; a[j] = u + w; a[j + h] = u - w; }
+        const float nrm = 0.35355339f;
+        for (int i = 0; i < 8; ++i) line[i].push(a[i] * nrm + (i & 1 ? inR : inL) * .5f + x * .3f);
+        outL = (y[0] + y[2] + y[4] + y[6]) * .5f; outR = (y[1] + y[3] + y[5] + y[7]) * .5f;
+    }
+};
+
 struct Snapshot { float f[NUM_F]; int s[NUM_S]; bool chOn, phOn, fzOn, eOn, rvOn, run; };
 
 struct Voice {
@@ -85,7 +115,7 @@ private:
     Biquad br[2], lp1[2], lp2[2], hp1[2], hp2[2], tone[2], aps[2][6], rLp[2], inHp;
     OnePoleLP fbLp[2];
     DelayLine d1, d2, pL, pR, chL, chR, fzL, fzR;
-    juce::dsp::Convolution conv { juce::dsp::Convolution::NonUniform { 512 } };
+    FDN rev; Smooth smRSize;
     juce::AudioBuffer<float> work, revBuf;
     bool first = true; float curIrSize = -1; int sustain = 0, rr = 0; float bendCents = 0;
     // secuenciador

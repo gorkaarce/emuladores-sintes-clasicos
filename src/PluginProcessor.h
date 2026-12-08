@@ -41,7 +41,7 @@ private:
     std::atomic<float>* sp[lira::NUM_S] {};
     std::atomic<float>* tp[6] {};
     juce::var presets;
-    float lastIr = -1; double sr = 48000;
+    float lastIr = -1; double sr = 48000; juce::AudioBuffer<float> inCopy;
     juce::String gridToString() const;
     void gridFromString(const juce::String&);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiraProcessor)

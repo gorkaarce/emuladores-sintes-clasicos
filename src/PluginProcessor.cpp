@@ -43,7 +43,7 @@ bool LiraProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
 void LiraProcessor::prepareToPlay(double sampleRate, int bs) {
     // conservar la rejilla entre reinicios
     uint8_t g[8][16]; for (int v = 0; v < 8; ++v) for (int s = 0; s < 16; ++s) g[v][s] = engine.grid[v][s];
-    sr = sampleRate; engine.prepare(sampleRate, bs);
+    sr = sampleRate; engine.prepare(sampleRate, bs); inCopy.setSize(2, juce::jmax(bs, 4096));
     for (int v = 0; v < 8; ++v) for (int s = 0; s < 16; ++s) engine.grid[v][s] = g[v][s];
     lastIr = -1; timerCallback();
 }
@@ -64,9 +64,11 @@ void LiraProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer
     if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) {
         playing = pos->getIsPlaying(); if (auto p = pos->getPpqPosition()) ppq = *p; if (auto b = pos->getBpm()) bpm = *b; }
     const int inCh = getTotalNumInputChannels();
-    juce::AudioBuffer<float> inCopy;
     const juce::AudioBuffer<float>* inPtr = nullptr;
-    if (inCh > 0) { inCopy.makeCopyOf(buf, true); inPtr = &inCopy; }
+    juce::AudioBuffer<float> inView;
+    if (inCh > 0 && buf.getNumSamples() <= inCopy.getNumSamples()) {
+        for (int c = 0; c < 2; ++c) inCopy.copyFrom(c, 0, buf, juce::jmin(c, inCh - 1), 0, buf.getNumSamples());
+        inView.setDataToReferTo(inCopy.getArrayOfWritePointers(), 2, buf.getNumSamples()); inPtr = &inView; }
     buf.clear();
     engine.process(buf, inPtr, midi, P, playing, ppq, bpm);
 }

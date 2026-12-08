@@ -18,27 +18,20 @@ void Engine::prepare(double sampleRate, int maxBlock) {
     for (int v = 0; v < 8; ++v) for (int s = 0; s < 16; ++s) grid[v][s] = 0;
     for (int p = 0; p < 4; ++p) { smSharp[p].setTau(f, .02f); smLfoAmt[p].setTau(f, .03f); smFmAmt[p].setTau(f, .03f); smSrcL[p].setTau(f, .01f); smSrcF[p].setTau(f, .01f); smSrcP[p].setTau(f, .01f); }
     for (auto* s : { &smVib, &smDrift, &smWidth, &smDmA, &smDmB, &smFb, &smDry, &smWet, &smPre, &smPost, &smVol, &smPfb, &smPWet, &smWow, &smChWet,
-                     &smPhWet, &smPhDry, &smRWet, &smRk, &smInG, &smInP, &smInL, &smSdL, &smSdS }) s->setTau(f, .03f);
+                     &smPhWet, &smPhDry, &smRWet, &smRk, &smRSize, &smInG, &smInP, &smInL, &smSdL, &smSdS }) s->setTau(f, .03f);
     smDt1.setTau(f, .06f); smDt2.setTau(f, .06f); smPT1.setTau(f, .08f); smPT2.setTau(f, .08f); smFzLen.setTau(f, .3f);
     smFzRec.setTau(f, .05f); smFzFb.setTau(f, .25f); smFzOut.setTau(f, .25f);
     d1.init((int) (fs * 2.1)); d2.init((int) (fs * 2.1)); pL.init((int) (fs * 4.2)); pR.init((int) (fs * 4.2));
     chL.init((int) (fs * .1)); chR.init((int) (fs * .1)); fzL.init((int) (fs * 10.5)); fzR.init((int) (fs * 10.5));
     fbLp[0].set(f, 5200); fbLp[1].set(f, 5200);
     inHp.set(1, f, 90, .707f);
-    juce::dsp::ProcessSpec spec { fs, (juce::uint32) maxBlock, 2 };
-    conv.prepare(spec); conv.reset();
+    rev.prepare(fs); rev.clear(); smRSize.setTau(f, .5f);
     work.setSize(2, maxBlock); revBuf.setSize(2, maxBlock);
     curIrSize = -1; first = true; intPos = 0; lastIdx = -1; wasRunning = false; envF = 0;
     for (int i = 0; i < 128; ++i) { noteVoice[i] = -1; susp[i] = false; } for (int i = 0; i < 8; ++i) padState[i] = 0;
 }
 
-void Engine::setIR(float sizeNorm) {
-    const double len = 1.0 + sizeNorm * 7.0; const int n = (int) (fs * len);
-    juce::AudioBuffer<float> ir(2, n); juce::Random r;
-    for (int c = 0; c < 2; ++c) { auto* d = ir.getWritePointer(c);
-        for (int i = 0; i < n; ++i) { const float x = (float) i / (float) n; d[i] = (r.nextFloat() * 2.f - 1.f) * std::pow(1.f - x, 2.2f) * juce::jmin(1.f, (float) i / (float) (fs * .03)); } }
-    conv.loadImpulseResponse(std::move(ir), fs, juce::dsp::Convolution::Stereo::yes, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
-}
+void Engine::setIR(float) {}
 
 float Engine::degMidi(int d, const Snapshot& P) const {
     const int* sc = SCALES[P.s[S_scale]]; int L = 0; while (L < 8 && sc[L] >= 0) ++L;
@@ -115,11 +108,11 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
     else { smFzRec.t = 1; smFzFb.t = 0; smFzOut.t = 0; smFzRec.setTau(f, .05f); smFzFb.setTau(f, .25f); smFzOut.setTau(f, .25f); }
     smFzLen.t = 1.f + F[F_fzLen] * 9.f;
     const float rk = 1.f + F[F_rDrive] * F[F_rDrive] * 25.f; smRk.t = rk; smRWet.t = P.rvOn ? F[F_rMix] * 1.5f / (1.f + F[F_rDrive] * 1.2f) : 0.f;
-    smInG.t = F[F_inGain] * F[F_inGain] * 4.f; smInP.t = P.s[S_inDest] == 0 ? 1.f : 0.f; smInL.t = P.s[S_inDest] == 1 ? 1.5f : 0.f;
+    smRSize.t = F[F_rSize]; smInG.t = F[F_inGain] * F[F_inGain] * 4.f; smInP.t = P.s[S_inDest] == 0 ? 1.f : 0.f; smInL.t = P.s[S_inDest] == 1 ? 1.5f : 0.f;
     if (first) {
         first = false;
         for (auto* s : { &smVib, &smDrift, &smWidth, &smDmA, &smDmB, &smDt1, &smDt2, &smFb, &smDry, &smWet, &smPre, &smPost, &smVol, &smPT1, &smPT2,
-                         &smPfb, &smPWet, &smWow, &smChWet, &smPhWet, &smPhDry, &smFzRec, &smFzFb, &smFzOut, &smFzLen, &smRWet, &smRk, &smInG, &smInP, &smInL, &smSdL, &smSdS }) s->v = s->t;
+                         &smPfb, &smPWet, &smWow, &smChWet, &smPhWet, &smPhDry, &smFzRec, &smFzFb, &smFzOut, &smFzLen, &smRWet, &smRk, &smRSize, &smInG, &smInP, &smInL, &smSdL, &smSdS }) s->v = s->t;
         for (int p = 0; p < 4; ++p) { smSharp[p].v = smSharp[p].t; smLfoAmt[p].v = smLfoAmt[p].t; smFmAmt[p].v = smFmAmt[p].t; smSrcL[p].v = smSrcL[p].t; smSrcF[p].v = smSrcF[p].t; smSrcP[p].v = smSrcP[p].t; }
     }
     const float holdLv[2] = { F[F_hold0] * F[F_hold0] * .9f, F[F_hold1] * F[F_hold1] * .9f };
@@ -242,22 +235,20 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
     if (!useHost) intPos = seqPos;
     while (mit != mend) { handleMidi((*mit).getMessage(), P); ++mit; }
     inLevel = inPeak;
-    // ---- reverb (convolución) con erosión y tono
-    for (int c = 0; c < 2; ++c) revBuf.copyFrom(c, 0, work, c, 0, N);
-    { juce::dsp::AudioBlock<float> b(revBuf.getArrayOfWritePointers(), 2, (size_t) N); juce::dsp::ProcessContextReplacing<float> ctx(b); conv.process(ctx); }
+    rev.set(smRSize.v, 1.f + smRSize.v * 7.f, 20000.f); for (int i = 0; i < 16 && i < N; ++i) smRSize.tick();
     auto* oL = outBuf.getWritePointer(0); auto* oR = outBuf.getNumChannels() > 1 ? outBuf.getWritePointer(1) : nullptr;
-    auto* rL = revBuf.getReadPointer(0); auto* rR = revBuf.getReadPointer(1);
     const float att = 1.f - std::exp(-1.f / (.003f * f)), rel = 1.f - std::exp(-1.f / (.25f * f));
     const float thr = juce::Decibels::decibelsToGain(-12.f), mk = juce::Decibels::decibelsToGain(6.f);
     int sc = 0;
     for (int n = 0; n < N; ++n) {
         const float k = juce::jmax(.05f, smRk.tick()), rw = smRWet.tick(), vol = smVol.tick(), tk = std::tanh(k);
-        float L1 = outL[n] + rLp[0].tick(std::tanh(k * rL[n]) / tk) * rw, R1 = outR[n] + rLp[1].tick(std::tanh(k * rR[n]) / tk) * rw;
+        float rl, rr2; rev.tick(outL[n], outR[n], rl, rr2);
+        float L1 = outL[n] + rLp[0].tick(std::tanh(k * rl) / tk) * rw, R1 = outR[n] + rLp[1].tick(std::tanh(k * rr2) / tk) * rw;
         L1 *= vol; R1 *= vol;
         const float lv = juce::jmax(std::abs(L1), std::abs(R1)); envF += (lv - envF) * (lv > envF ? att : rel);
         float gr = 1.f; if (envF > thr) { const float over = envF / thr; gr = std::pow(over, 1.f / 14.f - 1.f); }
         L1 = std::tanh(L1 * gr * mk); R1 = std::tanh(R1 * gr * mk);
-        if (!std::isfinite(L1) || !std::isfinite(R1)) { L1 = R1 = 0; d1.clear(); d2.clear(); pL.clear(); pR.clear(); fzL.clear(); fzR.clear(); chL.clear(); chR.clear(); for (int c2 = 0; c2 < 2; ++c2) { br[c2].reset(); lp1[c2].reset(); lp2[c2].reset(); hp1[c2].reset(); hp2[c2].reset(); tone[c2].reset(); rLp[c2].reset(); for (auto& a : aps[c2]) a.reset(); fbLp[c2].z = 0; } inHp.reset(); for (auto& v : V) if (!std::isfinite(v.freq)) v.freq = v.target; }
+        if (!std::isfinite(L1) || !std::isfinite(R1)) { L1 = R1 = 0; d1.clear(); d2.clear(); pL.clear(); pR.clear(); fzL.clear(); fzR.clear(); rev.clear(); chL.clear(); chR.clear(); for (int c2 = 0; c2 < 2; ++c2) { br[c2].reset(); lp1[c2].reset(); lp2[c2].reset(); hp1[c2].reset(); hp2[c2].reset(); tone[c2].reset(); rLp[c2].reset(); for (auto& a : aps[c2]) a.reset(); fbLp[c2].z = 0; } inHp.reset(); for (auto& v : V) if (!std::isfinite(v.freq)) v.freq = v.target; }
         oL[n] = L1; if (oR) oR[n] = R1;
         if ((n & 1) == 0) { int s1, z1, s2, z2; scopeFifo.prepareToWrite(1, s1, z1, s2, z2); if (z1 > 0) { scopeBuf[(size_t) s1] = (L1 + R1) * .5f; scopeFifo.finishedWrite(1); } ++sc; }
     }
