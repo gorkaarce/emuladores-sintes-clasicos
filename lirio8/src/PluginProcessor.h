@@ -14,7 +14,7 @@ public:
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "Lirio-8"; }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     double getTailLengthSeconds() const override { return 8.0; }
     int getNumPrograms() override { return presetNames.size(); }
     int getCurrentProgram() override { return currentPreset; }
@@ -42,7 +42,7 @@ private:
     std::atomic<float>* sp[lira::NUM_S] {};
     std::atomic<float>* tp[6] {};
     juce::var presets;
-    float lastIr = -1; double sr = 48000; juce::AudioBuffer<float> inCopy;
+    float lastIr = -1; double sr = 48000; juce::AudioBuffer<float> inCopy; emu::ClockOut clockOut; std::atomic<float>* clkOutP = nullptr;
     juce::String gridToString() const;
     void gridFromString(const juce::String&);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiraProcessor)

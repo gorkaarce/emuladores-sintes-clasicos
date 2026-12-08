@@ -71,7 +71,8 @@ private:
     std::map<juce::String, juce::Component*> C;
     acui::Vfd vfd { proc }; acui::Scope scope { proc }; acui::Roll roll { proc };
     juce::ComboBox presetBox, lenBox; juce::Label lenLbl;
-    juce::TextButton prevB { "<" }, nextB { ">" }, randB { "Aleatorio" }, mutB { "Mutar" }, clrB { "Borrar" }, undoB { "Deshacer" };
+    juce::TextButton prevB { "<" }, nextB { ">" }, randB { "Aleatorio" }, mutB { "Mutar" }, clrB { "Borrar" }, undoB { "Deshacer" }, clkB { "CLK OUT" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> clkAtt;
     juce::OwnedArray<juce::TextButton> slotB;
     static constexpr int W = 1200, H = 800;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AcidaEditor)

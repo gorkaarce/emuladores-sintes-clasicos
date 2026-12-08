@@ -37,7 +37,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout AcidaProcessor::layout() {
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "scale", 1 }, "Escala", sc, 0));
     juce::StringArray tr; for (int i = -12; i <= 12; ++i) tr.add((i > 0 ? "+" : "") + juce::String(i));
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "transpose", 1 }, juce::String::fromUTF8("Transposición"), tr, 12));
-    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "sync", 1 }, "Reloj", juce::StringArray { "Interno", "Host" }, 0));
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "sync", 1 }, "Reloj", juce::StringArray { "Interno", "Host", "MIDI" }, 0));
+    l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "clockOut", 1 }, "Enviar reloj MIDI", false));
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "midiMode", 1 }, "Notas MIDI", juce::StringArray { "Tocar", "Transponer" }, 0));
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "dOn", 1 }, juce::String::fromUTF8("Distorsión"), false));
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "eOn", 1 }, "Delay", true));
@@ -61,7 +62,7 @@ bool AcidaProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
     return in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
 }
 
-void AcidaProcessor::prepareToPlay(double sr, int bs) { engine.prepare(sr, bs); inCopy.setSize(2, juce::jmax(bs, 4096)); }
+void AcidaProcessor::prepareToPlay(double s, int bs) { sr = s; engine.prepare(s, bs); inCopy.setSize(2, juce::jmax(bs, 4096)); }
 
 static float pv(const juce::AudioProcessorValueTreeState& s, const char* id) { return s.getRawParameterValue(id)->load(); }
 
@@ -70,7 +71,7 @@ Params AcidaProcessor::snapshotParams() const {
     P.tune = pv(apvts, "tune"); P.cut = pv(apvts, "cut"); P.res = pv(apvts, "res"); P.env = pv(apvts, "env"); P.dec = pv(apvts, "dec");
     P.acc = pv(apvts, "acc"); P.vol = pv(apvts, "vol"); P.wave = (int) pv(apvts, "wave");
     P.bpm = pv(apvts, "bpm"); P.swing = pv(apvts, "swing"); P.evo = pv(apvts, "evo"); P.scale = juce::jlimit(0, 5, (int) pv(apvts, "scale"));
-    P.transpose = (int) pv(apvts, "transpose") - 12; P.hostSync = pv(apvts, "sync") > .5f; P.run = pv(apvts, "run") > .5f;
+    P.transpose = (int) pv(apvts, "transpose") - 12; P.syncMode = juce::jlimit(0, 2, (int) pv(apvts, "sync")); P.run = pv(apvts, "run") > .5f;
     P.dOn = pv(apvts, "dOn") > .5f; P.eOn = pv(apvts, "eOn") > .5f; P.drive = pv(apvts, "drive"); P.tone = pv(apvts, "tone"); P.dlev = pv(apvts, "dlev");
     P.etime = pv(apvts, "etime"); P.efb = pv(apvts, "efb"); P.emix = pv(apvts, "emix"); P.inGain = pv(apvts, "inGain"); P.midiMode = (int) pv(apvts, "midiMode");
     return P;
@@ -91,6 +92,10 @@ void AcidaProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffe
         inView.setDataToReferTo(inCopy.getArrayOfWritePointers(), 2, buf.getNumSamples()); inPtr = &inView; }
     buf.clear();
     engine.process(buf, inPtr, midi, P, playing, ppq, bpm);
+    midi.clear();
+    if (pv(apvts, "clockOut") > .5f && P.syncMode != 2)
+        clockOut.process(midi, buf.getNumSamples(), P.syncMode == 1 ? playing : P.run, engine.bpmNow.load(), sr, P.syncMode == 1, ppq);
+    else if (clockOut.was) clockOut.process(midi, buf.getNumSamples(), false, 120, sr, false, 0);
 }
 
 void AcidaProcessor::parseInto(Pattern& p, const char* str) {

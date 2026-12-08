@@ -90,15 +90,18 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
     const float glC = std::exp(-dt / .022f), atC = std::exp(-dt / .0012f), vegC = std::exp(-dt / 1.4f), relC = std::exp(-dt / .006f);
     const float aeC = std::exp(-dt / (.2f / 6.9f)), hpA = 1.f - std::exp(-juce::MathConstants<float>::twoPi * 150.f * dt), swA = dt / tauS;
     // secuenciador
-    const bool running = P.hostSync ? hostPlaying : P.run;
-    const double bpm = P.hostSync ? (hostBpm > 0 ? hostBpm : 120.0) : (double) P.bpm;
-    bpmNow = bpm; playingNow = running;
-    const double sd = 60.0 / bpm / 4.0 * fs, inc = 1.0 / sd;
-    double pos = P.hostSync ? hostPpq * 4.0 : intPos;
-    if (running && !wasRunning) { if (P.hostSync) nextIdx = (long) std::ceil(pos - 1e-6); else { intPos = pos = 0; nextIdx = 0; } prevSlide = false; }
-    if (!running && wasRunning) { noteOff(); offAt = -1; uiStep = -1; }
-    if (running && P.hostSync && (pos < (double) nextIdx - 2.0 || pos > (double) nextIdx + 2.0)) nextIdx = (long) std::ceil(pos - 1e-6);
-    wasRunning = running;
+    const bool useHost = P.syncMode == 1, useMidi = P.syncMode == 2;
+    bool running = useMidi ? (clockIn.running && clockIn.ticks >= 0) : (useHost ? hostPlaying : P.run);
+    const double bpm = useMidi ? clockIn.bpm : (useHost ? (hostBpm > 0 ? hostBpm : 120.0) : (double) P.bpm);
+    bpmNow = bpm;
+    const double sd = 60.0 / bpm / 4.0 * fs, inc = useMidi ? 0.0 : 1.0 / sd;
+    double pos = useMidi ? clockIn.beats(absClock) * 4.0 : (useHost ? hostPpq * 4.0 : intPos);
+    if (!useMidi) {
+        if (running && !wasRunning) { if (useHost) nextIdx = (long) std::ceil(pos - 1e-6); else { intPos = pos = 0; nextIdx = 0; } prevSlide = false; }
+        if (!running && wasRunning) { noteOff(); offAt = -1; uiStep = -1; }
+        if (running && useHost && (pos < (double) nextIdx - 2.0 || pos > (double) nextIdx + 2.0)) nextIdx = (long) std::ceil(pos - 1e-6);
+        wasRunning = running;
+    }
     // pedales: objetivos
     const float kD = 1.f + P.drive * P.drive * 30.f, o = .25f, tO = std::tanh(o), nD = std::tanh(kD + o) - tO, mD = std::tanh(-kD + o) - tO;
     dTone.set(f, em(P.tone, 700, 9000));
@@ -115,6 +118,10 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
     for (int n = 0; n < N; ++n) {
         while (mit != mend && (*mit).samplePosition <= n) {
             const auto m = (*mit).getMessage(); ++mit;
+            if (clockIn.handle(m, absClock + n, fs)) {
+                if (useMidi && clockIn.started) { clockIn.started = false; nextIdx = 0; prevSlide = false; }
+                continue;
+            }
             if (m.isNoteOn()) {
                 if (P.midiMode == 1) { transposeLive = juce::jlimit(-12, 12, m.getNoteNumber() - 48); continue; }
                 const bool leg = !held.empty(); held.push_back(m.getNoteNumber()); noteOn(m.getNoteNumber(), m.getVelocity() >= 100, leg, P);
@@ -123,6 +130,12 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
                 auto it = std::find(held.begin(), held.end(), m.getNoteNumber()); if (it == held.end()) continue; held.erase(it);
                 if (!held.empty()) noteOn(held.back(), false, true, P); else noteOff();
             } else if (m.isAllNotesOff() || m.isAllSoundOff()) { held.clear(); noteOff(); }
+        }
+        if (useMidi) {
+            const bool r = clockIn.running && clockIn.ticks >= 0;
+            if (!r && wasRunning) { noteOff(); offAt = -1; uiStep = -1; }
+            running = wasRunning = r;
+            if (r) pos = clockIn.beats(absClock + n) * 4.0;
         }
         if (running) {
             while (true) { const double trig = (double) nextIdx + ((nextIdx & 1) ? P.swing * .5 : 0.0); if (pos < trig) break; playStep(nextIdx, P, sd); ++nextIdx; }
@@ -166,7 +179,8 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
         if ((n & 1) == 0) { int s1, z1, s2, z2; scopeFifo.prepareToWrite(1, s1, z1, s2, z2); if (z1 > 0) { scopeBuf[(size_t) s1] = (L + R) * .5f; scopeFifo.finishedWrite(1); } }
     }
     while (mit != mend) ++mit;
-    if (!P.hostSync) intPos = pos;
+    if (!useHost && !useMidi) intPos = pos;
+    absClock += N; playingNow = running;
     inLevel = inPeak;
 }
 

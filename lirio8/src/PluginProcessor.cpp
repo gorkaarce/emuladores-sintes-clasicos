@@ -17,6 +17,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiraProcessor::layout() {
     }
     for (int i = 0; i < 6; ++i)
         l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { TOG_ID[i], 1 }, TOG_NAME[i], TOG_DEF[i]));
+    l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "clockOut", 1 }, "Enviar reloj MIDI", false));
     return l;
 }
 
@@ -27,6 +28,7 @@ LiraProcessor::LiraProcessor()
     for (int i = 0; i < NUM_F; ++i) fp[i] = apvts.getRawParameterValue(F_ID[i]);
     for (int i = 0; i < NUM_S; ++i) sp[i] = apvts.getRawParameterValue(S_ID[i]);
     for (int i = 0; i < 6; ++i) tp[i] = apvts.getRawParameterValue(TOG_ID[i]);
+    clkOutP = apvts.getRawParameterValue("clockOut");
     presets = juce::JSON::parse(juce::String::fromUTF8(PRESETS_JSON));
     if (auto* o = presets.getDynamicObject()) for (auto& p : o->getProperties()) presetNames.add(p.name.toString());
     for (int v = 0; v < 8; ++v) { for (int s = 0; s < 16; ++s) engine.grid[v][s] = 0; engine.pads[v] = 0; engine.lit[v] = 0; }
@@ -71,6 +73,11 @@ void LiraProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer
         inView.setDataToReferTo(inCopy.getArrayOfWritePointers(), 2, buf.getNumSamples()); inPtr = &inView; }
     buf.clear();
     engine.process(buf, inPtr, midi, P, playing, ppq, bpm);
+    midi.clear();
+    const int mode = P.s[S_seqSync];
+    if (clkOutP->load() > .5f && mode != 2)
+        clockOut.process(midi, buf.getNumSamples(), mode == 1 ? playing : P.run, engine.bpmNow.load(), sr, mode == 1, ppq);
+    else if (clockOut.was) clockOut.process(midi, buf.getNumSamples(), false, 120, sr, false, 0);
 }
 
 void LiraProcessor::loadPreset(int i) {

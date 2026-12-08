@@ -115,8 +115,8 @@ void Vfd::paint(juce::Graphics& g) {
     g.drawText(juce::String::charToString((juce::juce_wchar) ('A' + proc.engine.slot.load())) + (pd >= 0 ? juce::String::fromUTF8("›") + juce::String::charToString((juce::juce_wchar) ('A' + pd)) : ""),
                r.withTrimmedLeft(116).withWidth(70), juce::Justification::centred);
     g.setFont(juce::FontOptions(mono, 12.f, juce::Font::plain)); g.setColour(col::amber.withAlpha(.75f));
-    const bool host = proc.apvts.getRawParameterValue("sync")->load() > .5f, sqr = proc.apvts.getRawParameterValue("wave")->load() > .5f;
-    juce::String st = proc.isRunning() ? "RUN" : "STOP"; if (host) st << " HOST"; st << (sqr ? " SQR" : " SAW");
+    const int mode = (int) proc.apvts.getRawParameterValue("sync")->load(); const bool sqr = proc.apvts.getRawParameterValue("wave")->load() > .5f;
+    juce::String st = proc.isRunning() ? "RUN" : "STOP"; if (mode == 1) st << " HOST"; else if (mode == 2) st << " MIDI-IN"; st << (sqr ? " SQR" : " SAW");
     g.drawText("BPM", r.withWidth(110).reduced(8, 2), juce::Justification::topLeft);
     g.drawText("PAT", r.withTrimmedLeft(116).withWidth(70).reduced(4, 2), juce::Justification::topLeft);
     g.drawText(st, r.withTrimmedLeft(190).reduced(6, 4), juce::Justification::centredLeft);
@@ -219,6 +219,9 @@ AcidaEditor::AcidaEditor(AcidaProcessor& p) : AudioProcessorEditor(p), proc(p) {
     for (auto* s : stomps) s->setWantsKeyboardFocus(false);
     lenLbl.setText("PASOS", juce::dontSendNotification); lenLbl.setFont(juce::FontOptions(11.f, juce::Font::bold)); lenLbl.setColour(juce::Label::textColourId, col::dim);
     lenLbl.setBorderSize({}); content.addAndMakeVisible(lenLbl);
+    clkB.setClickingTogglesState(true); clkB.setTooltip("Enviar reloj MIDI (Start/Stop y pulsos) por la salida MIDI");
+    clkAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.apvts, "clockOut", clkB);
+    content.addAndMakeVisible(clkB); clkB.setWantsKeyboardFocus(false);
     refreshLen();
     setWantsKeyboardFocus(true);
     setResizable(true, true); setResizeLimits(W / 2, H / 2, W * 2, H * 2);
@@ -297,7 +300,7 @@ void AcidaEditor::resized() {
     // fila 2
     at("seq", 10, 292, 1180, 122); x = 20; for (auto id : { "bpm", "swing", "dens", "chaos", "evo", "inGain" }) { at(id, x, 318, 66, 88); x += 66; }
     at("scale", 424, 316, 160, 42); at("transpose", 424, 362, 76, 42); at("sync", 592, 316, 110, 42); at("midiMode", 592, 362, 110, 42);
-    lenLbl.setBounds(712, 316, 64, 15); lenBox.setBounds(712, 331, 64, 27);
+    lenLbl.setBounds(712, 316, 64, 15); lenBox.setBounds(712, 331, 64, 27); clkB.setBounds(712, 368, 64, 34);
     at("run", 786, 312, 110, 96);
     randB.setBounds(904, 318, 136, 34); mutB.setBounds(904, 360, 136, 34); clrB.setBounds(1046, 318, 136, 34); undoB.setBounds(1046, 360, 136, 34);
     // fila 3

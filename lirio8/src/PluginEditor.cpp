@@ -176,11 +176,11 @@ void Lcd::paint(juce::Graphics& g) {
     auto r = getLocalBounds().toFloat();
     g.setColour(juce::Colour(0xff1a0d06)); g.fillRoundedRectangle(r, 4.f);
     g.setColour(C::edge); g.drawRoundedRectangle(r.reduced(.5f), 4.f, 1.f);
-    const bool host = proc.engine.hostClock.load();
-    g.setColour(C::led); g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 20.f, juce::Font::bold));
+    const int mode = proc.engine.clockMode.load();
+    g.setColour(C::led); g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 17.f, juce::Font::bold));
     g.drawText(juce::String(juce::roundToInt(proc.engine.bpmNow.load())) + " BPM", r.reduced(8.f, 0.f), juce::Justification::centredRight);
     g.setColour(C::dim); g.setFont(juce::FontOptions(10.f));
-    g.drawText(host ? "RELOJ HOST" : "RELOJ INTERNO", r.reduced(8.f, 0.f), juce::Justification::centredLeft);
+    g.drawText(mode == 1 ? "HOST" : (mode == 2 ? "MIDI IN" : "INTERNO"), r.reduced(8.f, 0.f), juce::Justification::centredLeft);
 }
 
 static const char* const KEYMAP = "asdfghjk";
@@ -241,6 +241,9 @@ LiraEditor::LiraEditor(LiraProcessor& p) : AudioProcessorEditor(p), proc(p) {
     clearB.onClick = [this] { proc.clearGrid(); grid.repaint(); };
     mutB.onClick = [this] { proc.engine.mutateReq = true; };
     fitB.onClick = [this] { proc.fitDrones(); };
+    clkB.setClickingTogglesState(true); clkB.setTooltip("Enviar reloj MIDI (Start/Stop y pulsos) por la salida MIDI");
+    clkAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.apvts, "clockOut", clkB);
+    content.addAndMakeVisible(clkB); clkB.setWantsKeyboardFocus(false);
     for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevB, &nextB, &randB, &clearB, &mutB, &fitB, &lcd }) content.addAndMakeVisible(c);
     for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevB, &nextB, &randB, &clearB, &mutB, &fitB }) c->setWantsKeyboardFocus(false);
     setWantsKeyboardFocus(true);
@@ -304,7 +307,7 @@ void LiraEditor::resized() {
     sAt("scale", 316, 632, 150);
     grid.setBounds(316, 676, 480, 124);
     runB->setBounds(810, 618, 80, 76); randB.setBounds(806, 700, 90, 28); mutB.setBounds(806, 734, 90, 28); clearB.setBounds(806, 768, 90, 28);
-    fitB.setBounds(476, 646, 130, 24); lcd.setBounds(616, 638, 180, 32);
+    fitB.setBounds(476, 646, 130, 24); lcd.setBounds(612, 638, 132, 32); clkB.setBounds(748, 640, 54, 28);
     PN["fil"]->setBounds(920, 610, 390, 200);
     row({ "lpF", "lpQ", "hpF", "hpQ", "fMod" }, 932, 632); kAt("inGain", 1212, 632);
     sAt("fSlope", 936, 730, 120); sAt("inDest", 1080, 730, 120);

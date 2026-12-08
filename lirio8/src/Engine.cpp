@@ -137,15 +137,16 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
     float gL[8], gR[8];
     // ---- secuenciador
     const double stepBeats = DIVB[P.s[S_div]]; const int L = LENS[P.s[S_len]];
-    const bool useHost = P.s[S_seqSync] == 1; const bool running = useHost ? hostPlaying : P.run;
-    const double bpm = useHost ? (hostBpm > 0 ? hostBpm : 120.0) : (10.0 + F[F_bpm] * 170.0);
-    const double stepSamples = stepBeats * 60.0 / bpm * fs; bpmNow = bpm; hostClock = useHost;
+    const int syncMode = P.s[S_seqSync]; const bool useHost = syncMode == 1, useMidi = syncMode == 2;
+    bool running = useMidi ? (clockIn.running && clockIn.ticks >= 0) : (useHost ? hostPlaying : P.run);
+    const double bpm = useMidi ? clockIn.bpm : (useHost ? (hostBpm > 0 ? hostBpm : 120.0) : (10.0 + F[F_bpm] * 170.0));
+    const double stepSamples = stepBeats * 60.0 / bpm * fs; bpmNow = bpm; clockMode = syncMode;
     if (mutateReq.exchange(false)) { evolve(P); evolve(P); }
-    const double seqInc = 1.0 / stepSamples;
-    if (running && !wasRunning) { intPos = 0; lastIdx = -1000000; }
+    const double seqInc = useMidi ? 0.0 : 1.0 / stepSamples;
+    if (running && !wasRunning && !useMidi) { intPos = 0; lastIdx = -1000000; }
     if (!running && wasRunning) { uiStep = -1; for (auto& v : V) v.seqLeft = 0; }
     wasRunning = running;
-    double seqPos = useHost ? hostPpq / stepBeats : intPos;
+    double seqPos = useMidi ? clockIn.beats(absClock) / stepBeats : (useHost ? hostPpq / stepBeats : intPos);
 
     auto mit = midi.cbegin(); const auto mend = midi.cend();
     auto* outL = work.getWritePointer(0); auto* outR = work.getWritePointer(1);
@@ -154,7 +155,20 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
     float inPeak = 0; const float twoPi = juce::MathConstants<float>::twoPi;
 
     for (int n = 0; n < N; ++n) {
-        while (mit != mend && (*mit).samplePosition <= n) { handleMidi((*mit).getMessage(), P); ++mit; }
+        while (mit != mend && (*mit).samplePosition <= n) {
+            const auto msg = (*mit).getMessage(); ++mit;
+            if (clockIn.handle(msg, absClock + n, fs)) {
+                if (useMidi) {
+                    if (clockIn.started) { clockIn.started = false; lastIdx = -1000000; }
+                    const bool r = clockIn.running && clockIn.ticks >= 0;
+                    if (!r && running) { uiStep = -1; for (auto& v : V) v.seqLeft = 0; }
+                    running = r; wasRunning = r;
+                    if (r) seqPos = (double) clockIn.ticks / 24.0 / stepBeats;
+                }
+                continue;
+            }
+            handleMidi(msg, P);
+        }
         if (running) {
             const long idx = (long) std::floor(seqPos);
             if (idx != lastIdx && seqPos >= 0) { lastIdx = idx; const int s = (int) (((idx % L) + L) % L); uiStep = s; playStep(s, P, stepSamples); }
@@ -233,7 +247,8 @@ void Engine::process(juce::AudioBuffer<float>& outBuf, const juce::AudioBuffer<f
         outL[n] = L1; outR[n] = R1;
         if (!inL) smInG.tick();
     }
-    if (!useHost) intPos = seqPos;
+    if (!useHost && !useMidi) intPos = seqPos;
+    absClock += N; runningNow = running;
     while (mit != mend) { handleMidi((*mit).getMessage(), P); ++mit; }
     inLevel = inPeak;
     rev.set(smRSize.v, 1.f + smRSize.v * 7.f, 20000.f); for (int i = 0; i < 16 && i < N; ++i) smRSize.tick();

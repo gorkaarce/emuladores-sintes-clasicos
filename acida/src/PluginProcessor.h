@@ -13,7 +13,7 @@ public:
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "Acida BL-1"; }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     double getTailLengthSeconds() const override { return 3.0; }
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentPreset; }
@@ -49,6 +49,6 @@ private:
     void parseInto(acida::Pattern& p, const char* str);
     std::vector<std::array<uint16_t, 17>> undoStack;
     juce::Random rnd;
-    juce::AudioBuffer<float> inCopy;
+    juce::AudioBuffer<float> inCopy; emu::ClockOut clockOut; double sr = 48000;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AcidaProcessor)
 };

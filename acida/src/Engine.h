@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include <atomic>
 #include <vector>
+#include "../../common/MidiClock.h"
 
 namespace acida {
 
@@ -21,7 +22,7 @@ inline int scaleLen(int s) { int L = 0; while (L < 12 && SCALES[s][L] >= 0) ++L;
 
 struct Params {
     float tune, cut, res, env, dec, acc, vol; int wave;
-    float bpm, swing, evo; int scale, transpose; bool hostSync, run;
+    float bpm, swing, evo; int scale, transpose, syncMode; bool run;
     bool dOn, eOn; float drive, tone, dlev, etime, efb, emix, inGain; int midiMode;
 };
 
@@ -75,6 +76,7 @@ private:
     void noteOn(int note, bool acc, bool leg, const Params& P);
     void noteOff() { gate = false; }
     // secuenciador
+    emu::ClockIn clockIn; double absClock = 0;
     double intPos = 0; long nextIdx = 0; bool wasRunning = false, prevSlide = false; long offAt = -1; long sampleClock = 0;
     void playStep(long absIdx, const Params& P, double stepSamples);
     // en directo

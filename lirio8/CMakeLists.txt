@@ -6,7 +6,7 @@ juce_add_plugin(LIRIO8
   FORMATS VST3 Standalone
   IS_SYNTH TRUE
   NEEDS_MIDI_INPUT TRUE
-  NEEDS_MIDI_OUTPUT FALSE
+  NEEDS_MIDI_OUTPUT TRUE
   EDITOR_WANTS_KEYBOARD_FOCUS TRUE
   COPY_PLUGIN_AFTER_BUILD FALSE
   VST3_CATEGORIES Instrument Synth
@@ -25,4 +25,3 @@ target_link_libraries(LIRIO8 PRIVATE juce::juce_audio_utils juce::juce_dsp
 clap_juce_extensions_plugin(TARGET LIRIO8
   CLAP_ID "com.emuladores.lirio8"
   CLAP_FEATURES instrument synthesizer stereo)
-

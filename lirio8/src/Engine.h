@@ -4,6 +4,7 @@
 #include <atomic>
 #include <vector>
 #include "Params.h"
+#include "../../common/MidiClock.h"
 
 namespace lira {
 
@@ -99,7 +100,7 @@ public:
     std::atomic<int> pads[8];          // pulsaciones desde la interfaz
     std::atomic<int> uiStep { -1 };
     std::atomic<int> lit[8];
-    std::atomic<bool> gridChanged { false }; std::atomic<bool> mutateReq { false }; std::atomic<double> bpmNow { 72 }; std::atomic<bool> hostClock { false };
+    std::atomic<bool> gridChanged { false }; std::atomic<bool> mutateReq { false }; std::atomic<double> bpmNow { 72 }; std::atomic<int> clockMode { 0 }; std::atomic<bool> runningNow { false };
     juce::AbstractFifo scopeFifo { 4096 }; std::vector<float> scopeBuf = std::vector<float>(4096);
     std::atomic<float> inLevel { 0 };
     void resetSeq() { intPos = 0; lastIdx = -1; }
@@ -119,6 +120,7 @@ private:
     juce::AudioBuffer<float> work, revBuf;
     bool first = true; float curIrSize = -1; int sustain = 0, rr = 0; float bendCents = 0;
     // secuenciador
+    emu::ClockIn clockIn; double absClock = 0;
     double intPos = 0; long lastIdx = -1; bool wasRunning = false; juce::Random rnd;
     int noteVoice[128]; bool susp[128]; int padState[8] {}; float envF = 0;
     void pressVoice(int v, bool on);
