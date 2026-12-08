@@ -178,8 +178,8 @@ Knob* LiraEditor::addK(const juce::String& id, bool big) {
     auto* k = knobs.add(new Knob(proc.apvts, id, juce::String::fromUTF8(F_NAME[idx]), big));
     content.addAndMakeVisible(k); K[id] = k; return k;
 }
-Switch* LiraEditor::addS(const juce::String& id, const juce::String& label) {
-    auto* s = switches.add(new Switch(proc.apvts, id, label)); content.addAndMakeVisible(s); S[id] = s; return s;
+Switch* LiraEditor::addS(const juce::String& id, const char* label) {
+    auto* s = switches.add(new Switch(proc.apvts, id, juce::String::fromUTF8(label))); content.addAndMakeVisible(s); S[id] = s; return s;
 }
 Panel* LiraEditor::addP(const juce::String& key, const juce::String& title) {
     auto* p = panels.add(new Panel(title)); content.addAndMakeVisible(p); p->toBack(); PN[key] = p; return p;
@@ -193,7 +193,7 @@ LiraEditor::LiraEditor(LiraProcessor& p) : AudioProcessorEditor(p), proc(p) {
         addP(k, juce::String::fromUTF8(t));
     for (int i = 0; i < 8; ++i) { auto* k = addK("tune" + juce::String(i)); k->label = "Voz " + juce::String(i + 1); }
     for (int i = 0; i < 8; ++i) { auto* pd = pads.add(new Pad(proc, i)); content.addAndMakeVisible(pd); }
-    for (int i = 0; i < 4; ++i) { addK("sharp" + juce::String(i))->label = "Sharp"; addK("mod" + juce::String(i))->label = "Mod"; addS("src" + juce::String(i), "Fuente " + juce::String(i * 2 + 1) + "-" + juce::String(i * 2 + 2)); }
+    for (int i = 0; i < 4; ++i) { addK("sharp" + juce::String(i))->label = "Sharp"; addK("mod" + juce::String(i))->label = "Mod"; addS("src" + juce::String(i), ("Fuente " + juce::String(i * 2 + 1) + "-" + juce::String(i * 2 + 2)).toRawUTF8()); }
     addK("hold0")->label = "Hold 1-4"; addK("hold1")->label = "Hold 5-8"; addS("env0", "Env 1-4"); addS("env1", "Env 5-8");
     for (auto id : { "lfoA", "lfoB" }) addK(id); addS("lfoMode", "Modo"); addS("lfoSync", "Sinc.");
     for (auto id : { "dtA", "dtB", "fb", "dmix", "dmodA", "dmodB" }) addK(id); addS("dSrc", "Fuente mod.");

@@ -98,7 +98,7 @@ private:
     Pedal* runB = nullptr;
     std::map<juce::String, Knob*> K; std::map<juce::String, Switch*> S; std::map<juce::String, Panel*> PN;
     Knob* addK(const juce::String& id, bool big = false);
-    Switch* addS(const juce::String& id, const juce::String& label);
+    Switch* addS(const juce::String& id, const char* label);
     Panel* addP(const juce::String& key, const juce::String& title);
     static constexpr int W = 1320, H = 820;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiraEditor)
