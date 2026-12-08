@@ -262,7 +262,7 @@ void LiraEditor::paint(juce::Graphics& g) {
     g.fillAll(C::bg);
     g.addTransform(juce::AffineTransform::scale((float) getWidth() / (float) W));
     g.setColour(C::text); g.setFont(juce::FontOptions(30.f, juce::Font::bold));
-    g.drawText("LIRA-8", 20, 4, 160, 40, juce::Justification::centredLeft);
+    g.drawText("LIRIO-8", 20, 4, 170, 40, juce::Justification::centredLeft);
     g.setColour(C::gold); g.setFont(juce::FontOptions(11.f));
     g.drawText(juce::String::fromUTF8("SINTETIZADOR DE DRONES · 8 VOCES"), 22, 44, 300, 14, juce::Justification::centredLeft);
     g.setColour(C::dim); g.drawText("PRESET", 420, 2, 80, 14, juce::Justification::centredLeft);

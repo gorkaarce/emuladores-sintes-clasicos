@@ -1,14 +1,14 @@
-# LIRA-8
+# Lirio-8
 
-Sintetizador de drones de 8 voces (inspirado en el SOMA Lyra-8), en versión nativa: **VST3**, **CLAP** y aplicación suelta (**.exe**).
+Sintetizador de drones de 8 voces, en versión nativa: **VST3**, **CLAP** y aplicación suelta (**.exe**).
 
 ## Descargar
-Pestaña **Actions** → última ejecución en verde → al final, **LIRA-8-Windows** (zip).
+Pestaña **Actions** → última ejecución en verde → al final, **Lirio-8-Windows** (zip).
 
 ## Instalar
-- **VST3**: copia la carpeta `LIRA-8.vst3` a `C:\Program Files\Common Files\VST3\`
-- **CLAP**: copia `LIRA-8.clap` a `C:\Program Files\Common Files\CLAP\`
-- **Suelto**: abre `LIRA-8.exe` directamente (Opciones → elige el driver ASIO o Windows Audio y las salidas).
+- **VST3**: copia la carpeta `Lirio-8.vst3` a `C:\Program Files\Common Files\VST3\`
+- **CLAP**: copia `Lirio-8.clap` a `C:\Program Files\Common Files\CLAP\`
+- **Suelto**: abre `Lirio-8.exe` directamente (Opciones → elige el driver ASIO o Windows Audio y las salidas).
 
 En Bitwig: Ajustes → Ubicaciones → Plug-ins → volver a escanear.
 

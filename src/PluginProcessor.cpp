@@ -23,7 +23,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiraProcessor::layout() {
 LiraProcessor::LiraProcessor()
     : AudioProcessor(BusesProperties().withInput("Entrada", juce::AudioChannelSet::stereo(), false)
                                       .withOutput("Salida", juce::AudioChannelSet::stereo(), true)),
-      apvts(*this, nullptr, "LIRA8", layout()) {
+      apvts(*this, nullptr, "LIRIO8", layout()) {
     for (int i = 0; i < NUM_F; ++i) fp[i] = apvts.getRawParameterValue(F_ID[i]);
     for (int i = 0; i < NUM_S; ++i) sp[i] = apvts.getRawParameterValue(S_ID[i]);
     for (int i = 0; i < 6; ++i) tp[i] = apvts.getRawParameterValue(TOG_ID[i]);

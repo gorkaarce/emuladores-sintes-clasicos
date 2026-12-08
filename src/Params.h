@@ -1,5 +1,5 @@
 #pragma once
-// Generado a partir de LIRA-8 (versión web)
+// Generado a partir de la (versión web de Lirio-8)
 namespace lira {
 enum FP {F_lfoA,F_lfoB,F_dtA,F_dtB,F_fb,F_dmodA,F_dmodB,F_dmix,F_vib,F_drive,F_vol,F_pTime,F_pFb,F_pTone,F_pWow,F_pSpread,F_pMix,F_drift,F_width,F_bright,F_rSize,F_rDamp,F_rDrive,F_rMix,F_lpF,F_lpQ,F_hpF,F_hpQ,F_fMod,F_inGain,F_chRate,F_chDepth,F_chMix,F_phRate,F_phDepth,F_phRes,F_phMix,F_fzLen,F_fzFade,F_fzLvl,F_glide,F_evo,F_bpm,F_gate,F_prob,F_tune0,F_tune1,F_tune2,F_tune3,F_tune4,F_tune5,F_tune6,F_tune7,F_sharp0,F_mod0,F_sharp1,F_mod1,F_sharp2,F_mod2,F_sharp3,F_mod3,F_hold0,F_hold1,NUM_F};
 enum SP {S_lfoMode,S_lfoSync,S_dSrc,S_midiMode,S_div,S_len,S_seqSync,S_fSlope,S_inDest,S_seqMode,S_oct,S_mPool,S_src0,S_src1,S_src2,S_src3,S_env0,S_env1,S_scale,S_root,NUM_S};
