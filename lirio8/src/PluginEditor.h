@@ -104,7 +104,7 @@ private:
     SeqGrid grid { proc };
     Scope scope { proc };
     juce::ComboBox presetBox;
-    juce::TextButton prevB { "<" }, nextB { ">" }, randB { "Aleatorio" }, clearB { "Borrar" }, mutB { "Mutar" }, fitB { "Afinar drones" }, clkB { "CLK OUT" };
+    juce::TextButton prevB { "<" }, nextB { ">" }, randB { "Aleatorio" }, clearB { "Borrar" }, mutB { "Mutar" }, fitB { "Afinar drones" }, clkB { "CLK OUT" }, tuneB { "AFINAR CRISTAL" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> clkAtt;
     Lcd lcd { proc };
     Pedal* runB = nullptr;

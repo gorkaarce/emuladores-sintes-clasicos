@@ -328,7 +328,7 @@ void Engine::process(juce::AudioBuffer<float>& out, juce::MidiBuffer& midi, cons
         if (gateOn) { const float lv = juce::jmax(std::abs(rL[n]), std::abs(rR[n])); gateEnv = juce::jmax(lv, gateEnv * gRel);
             if (gateEnv > .003f) gateHold = gateLen; else if (gateHold > 0) --gateHold;
             gateG += ((gateHold > 0 ? 1.f : 0.f) - gateG) * (gateHold > 0 ? gA : gR); wl *= gateG; wr *= gateG; }
-        float L = dL[n] + rTone[0].tick(wl * 1.6f) * rOut, R = dR[n] + rTone[1].tick(wr * 1.6f) * rOut;
+        float L = dL[n] + rTone[0].tick(wl * .34f) * rOut, R = dR[n] + rTone[1].tick(wr * .34f) * rOut;
         const float g1 = comp.gain(juce::jmax(std::abs(L), std::abs(R))); L *= g1 * mv; R *= g1 * mv;
         const float g2 = lim.gain(juce::jmax(std::abs(L), std::abs(R))); L *= g2; R *= g2;
         auto soft = [](float x) { const float a = std::abs(x); return a <= .85f ? x : std::copysign(.85f + .15f * std::tanh((a - .85f) / .15f), x); };

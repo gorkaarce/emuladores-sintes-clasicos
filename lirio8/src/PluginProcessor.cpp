@@ -74,6 +74,10 @@ void LiraProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer
     buf.clear();
     engine.process(buf, inPtr, midi, P, playing, ppq, bpm);
     midi.clear();
+    if (sendTune.exchange(false)) { // afinación del drone (voz 1) para la Cristal FM-6: CC102 nota, CC103 cents+64, canal 16
+        const double f = lira::em(P.f[F_tune0], 20, 2560), m = 69 + 12 * std::log2(f / 440.0); const int n = (int) std::round(m);
+        midi.addEvent(juce::MidiMessage::controllerEvent(16, 102, juce::jlimit(0, 127, n)), 0);
+        midi.addEvent(juce::MidiMessage::controllerEvent(16, 103, juce::jlimit(0, 127, 64 + (int) std::round((m - n) * 100))), 0); }
     const int mode = P.s[S_seqSync];
     if (clkOutP->load() > .5f && mode != 2)
         clockOut.process(midi, buf.getNumSamples(), mode == 1 ? playing : P.run, engine.bpmNow.load(), sr, mode == 1, ppq);

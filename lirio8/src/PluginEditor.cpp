@@ -244,6 +244,8 @@ LiraEditor::LiraEditor(LiraProcessor& p) : AudioProcessorEditor(p), proc(p) {
     clkB.setClickingTogglesState(true); clkB.setTooltip("Enviar reloj MIDI (Start/Stop y pulsos) por la salida MIDI");
     clkAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.apvts, "clockOut", clkB);
     content.addAndMakeVisible(clkB); clkB.setWantsKeyboardFocus(false);
+    tuneB.setTooltip(juce::String::fromUTF8("Envía la afinación de la voz 1 por MIDI (CC102/103, canal 16) para la Cristal FM-6"));
+    tuneB.onClick = [this] { proc.sendTune = true; }; content.addAndMakeVisible(tuneB); tuneB.setWantsKeyboardFocus(false);
     for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevB, &nextB, &randB, &clearB, &mutB, &fitB, &lcd }) content.addAndMakeVisible(c);
     for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevB, &nextB, &randB, &clearB, &mutB, &fitB }) c->setWantsKeyboardFocus(false);
     setWantsKeyboardFocus(true);
@@ -285,7 +287,7 @@ void LiraEditor::resized() {
     PN["voc"]->setBounds(10, 70, 660, 320);
     for (int i = 0; i < 8; ++i) { const int x = 22 + i * 64 + (i >= 4 ? 12 : 0); kAt("tune" + juce::String(i), x + 2, 92, 60, 76); pads[i]->setBounds(x + 4, 172, 56, 40); }
     for (int p = 0; p < 4; ++p) { const int x = 22 + p * 128 + (p >= 2 ? 12 : 0) + 4; kAt("sharp" + juce::String(p), x, 222); kAt("mod" + juce::String(p), x + 60, 222); sAt("src" + juce::String(p), x + 4, 300, 112); }
-    kAt("hold0", 560, 92, 60, 76); sAt("env0", 556, 172, 104); kAt("hold1", 560, 222, 60, 76); sAt("env1", 556, 300, 104);
+    kAt("hold0", 560, 92, 60, 76); sAt("env0", 556, 172, 104); kAt("hold1", 560, 222, 60, 76); sAt("env1", 556, 300, 104); tuneB.setBounds(556, 346, 104, 34);
     PN["lfo"]->setBounds(680, 70, 140, 320); kAt("lfoA", 690, 92, 60, 76); kAt("lfoB", 750, 92, 60, 76); sAt("lfoMode", 692, 190, 116); sAt("lfoSync", 692, 240, 116);
     PN["dly"]->setBounds(830, 70, 245, 320); row({ "dtA", "dtB", "fb", "dmix" }, 842, 92); row({ "dmodA", "dmodB" }, 842, 190); sAt("dSrc", 842, 300, 116);
     PN["mas"]->setBounds(1085, 70, 225, 320); row({ "vib", "drift", "width", "bright" }, 1086, 92); kAt("drive", 1096, 190); kAt("vol", 1170, 180, 100, 110); sAt("midiMode", 1096, 300, 190);

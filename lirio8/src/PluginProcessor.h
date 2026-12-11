@@ -32,7 +32,7 @@ public:
     lira::Engine engine;
     juce::StringArray presetNames;
     int currentPreset = 0;
-    std::atomic<bool> presetChanged { false };
+    std::atomic<bool> presetChanged { false }, sendTune { false };
     static const char* const TOG_ID[6];
 
 private:
