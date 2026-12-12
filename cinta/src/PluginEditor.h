@@ -61,7 +61,8 @@ struct DeckRow : juce::Component {
     DeckRow(CintaProcessor&, int d, Look&);
     void paint(juce::Graphics&) override; void resized() override;
     CintaProcessor& proc; int deck;
-    Tog on, solo, rev; juce::TextButton load { "CARGAR" }, rnd { "AZAR" };
+    Tog on, solo, rev, gran; juce::TextButton load { "CARGAR" }, rnd { "AZAR" }, modB { "MOD" };
+    juce::OwnedArray<Knob> modKnobs; void showMod(bool m);
     WaveView wave;
     juce::OwnedArray<Knob> knobs;
     std::unique_ptr<juce::FileChooser> chooser;

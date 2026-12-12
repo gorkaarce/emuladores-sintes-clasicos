@@ -36,6 +36,8 @@ Es un **efecto**: ponlo en una pista de audio (o detrás del Lirio-8) y suena ta
 - **Desintegrar** gasta la cinta en cada vuelta (pierde agudos y tiene cortes, estilo Basinski); RESTAURAR la deja nueva.
 - **PLAY** (o espacio) arranca y frena el motor: al parar, la cinta se ralentiza hasta pararse.
 - **Notas MIDI**: Transponer cambia la velocidad de las 4 cintas desde C3; Tocar además las arranca al pulsar una nota.
+- **MOD** (en cada canal) cambia las perillas a: LFO que mueve el **inicio** y el **final** del bucle (profundidad +/−: si van en sentido contrario el bucle respira, si van igual se desplaza; formas seno, triángulo, rampa, cuadrada, azar y deriva) y los controles de **GRANO**.
+- **GRANO** convierte el canal en granular: lanza granos dentro de la zona del bucle. **Avance** es la velocidad a la que recorre el sonido (0 = congelado, negativo = hacia atrás), **Velocidad** cambia el tono de los granos, y Grano, Densidad y Dispersión su tamaño, cantidad y desorden.
 - Eco: el modelo fija los cabezales y el rango de tiempo; con Intensidad alta autooscila.
 
 Uso personal. Hecho con JUCE.

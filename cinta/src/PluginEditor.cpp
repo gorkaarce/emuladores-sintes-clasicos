@@ -146,7 +146,14 @@ void WaveView::paint(juce::Graphics& g) {
             g.setColour((in ? col::wave.interpolatedWith(juce::Colour(0xff6b4a2a), wear) : col::wave.withAlpha(.25f)).withMultipliedAlpha(on ? 1.f : .35f));
             g.drawVerticalLine(x + (int) r.getX(), mid - mx * hh, mid - mn * hh + 1.f);
         }
-        g.setColour(col::amber); g.drawVerticalLine((int) x0, r.getY(), r.getBottom()); g.drawVerticalLine((int) x1 - 1, r.getY(), r.getBottom());
+        g.setColour(col::amber.withAlpha(.5f)); g.drawVerticalLine((int) x0, r.getY(), r.getBottom()); g.drawVerticalLine((int) x1 - 1, r.getY(), r.getBottom());
+        { // zona real, movida por el LFO
+            const float ma = proc.engine.deck[deck].uiA.load(), mb = proc.engine.deck[deck].uiB.load();
+            const float mx0 = r.getX() + ma * r.getWidth(), mx1 = r.getX() + mb * r.getWidth();
+            g.setColour(juce::Colour(0xff7fd1c8).withAlpha(.12f)); g.fillRect(juce::Rectangle<float>(mx0, r.getY(), juce::jmax(1.f, mx1 - mx0), r.getHeight()));
+            g.setColour(juce::Colour(0xff7fd1c8)); g.fillRect(mx0 - 1.f, r.getY(), 2.f, r.getHeight()); g.fillRect(mx1 - 1.f, r.getY(), 2.f, r.getHeight());
+        }
+        if (pf(proc, "gr" + n) > .5f) { g.setColour(juce::Colour(0xffc79bff)); g.setFont(juce::FontOptions(11.f, juce::Font::bold)); g.drawText("GRANULAR", r.reduced(8, 4), juce::Justification::bottomLeft); }
         const float pos = proc.engine.deck[deck].uiPos.load();
         if (pos >= 0 && on) { g.setColour(juce::Colours::white); g.drawVerticalLine((int) (r.getX() + pos * r.getWidth()), r.getY(), r.getBottom()); }
         g.setColour(col::cream); g.setFont(juce::FontOptions(12.f, juce::Font::bold));
@@ -174,8 +181,18 @@ void WaveView::mouseDoubleClick(const juce::MouseEvent&) { const juce::String n(
 DeckRow::DeckRow(CintaProcessor& p, int d, Look&) : proc(p), deck(d),
     on(p.apvts, "on" + juce::String(d + 1), "CANAL " + juce::String(d + 1), col::amber),
     solo(p.apvts, "solo" + juce::String(d + 1), "SOLO", col::green),
-    rev(p.apvts, "rv" + juce::String(d + 1), "REV", juce::Colour(0xff6fb7ff)), wave(p, d) {
-    for (auto* c : std::initializer_list<juce::Component*> { &on, &solo, &rev, &load, &rnd, &wave }) addAndMakeVisible(c);
+    rev(p.apvts, "rv" + juce::String(d + 1), "REV", juce::Colour(0xff6fb7ff)),
+    gran(p.apvts, "gr" + juce::String(d + 1), "GRANO", juce::Colour(0xffc79bff)), wave(p, d) {
+    for (auto* c : std::initializer_list<juce::Component*> { &on, &solo, &rev, &gran, &modB, &load, &rnd, &wave }) addAndMakeVisible(c);
+    modB.setClickingTogglesState(true); modB.getProperties().set("onColour", (juce::int64) juce::Colour(0xff7fd1c8).getARGB());
+    modB.setTooltip(U("Cambia las perillas a LFO del inicio/final y granos")); modB.onClick = [this] { showMod(modB.getToggleState()); };
+    gran.setTooltip(U("Modo granular: lanza granos dentro de la zona del bucle"));
+    {
+        const juce::String n(d + 1);
+        const char* mids[8] = { "lfoRate", "lfoShape", "lfoSt", "lfoEn", "scan", "gSize", "gDens", "gSpray" };
+        const char* mlbl[8] = { "LFO vel.", "LFO forma", "LFO inicio", "LFO final", "Avance", "Grano", "Densidad", "Dispersión" };
+        for (int k = 0; k < 8; ++k) addChildComponent(modKnobs.add(new Knob(p.apvts, mids[k] + n, U(mlbl[k]), k < 4 ? juce::Colour(0xff7fd1c8) : juce::Colour(0xffc79bff))));
+    }
     const juce::String n(d + 1);
     const char* ids[7] = { "vol", "pan", "spd", "flt", "st", "ln", "fx" };
     const char* lbl[7] = { "Volumen", "Pan", "Velocidad", "Filtro", "Inicio", "Longitud", "Efectos" };
@@ -202,12 +219,16 @@ void DeckRow::resized() {
     auto left = r.removeFromLeft(92);
     on.setBounds(left.removeFromTop(23)); left.removeFromTop(3);
     auto row = left.removeFromTop(23); solo.setBounds(row.removeFromLeft(45)); row.removeFromLeft(2); rev.setBounds(row);
-    left.removeFromTop(3); load.setBounds(left.removeFromTop(23)); left.removeFromTop(3); rnd.setBounds(left.removeFromTop(23));
+    left.removeFromTop(3); row = left.removeFromTop(23); gran.setBounds(row.removeFromLeft(53)); row.removeFromLeft(2); modB.setBounds(row);
+    left.removeFromTop(3); row = left.removeFromTop(23); load.setBounds(row.removeFromLeft(53)); row.removeFromLeft(2); rnd.setBounds(row);
     r.removeFromLeft(8);
-    auto kn = r.removeFromRight(7 * 60);
+    auto kn = r.removeFromRight(7 * 60), kn2 = kn;
     for (int k = 0; k < 7; ++k) knobs[k]->setBounds(kn.removeFromLeft(60).withTrimmedTop(2));
+    for (int k = 0; k < 8; ++k) modKnobs[k]->setBounds(kn2.removeFromLeft(52).withTrimmedTop(2).withSizeKeepingCentre(54, kn2.getHeight() - 2));
     r.removeFromRight(8); wave.setBounds(r);
 }
+
+void DeckRow::showMod(bool m) { for (auto* k : knobs) k->setVisible(!m); for (auto* k : modKnobs) k->setVisible(m); }
 
 // ---------------- editor
 void CintaEditor::addKnob(Pedal& p, const juce::String& id, const juce::String& label, int c, int row) {

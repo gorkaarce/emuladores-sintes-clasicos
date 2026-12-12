@@ -26,7 +26,7 @@ void Engine::prepare(double sr, int) {
     cbL.assign((size_t) (sr * 8.0), 0.f); cbR.assign((size_t) (sr * 8.0), 0.f); cw = 0; toNext = 0;
     for (auto& g : grains) g.on = false;
     rev.prepare(sr); rev.clear();
-    for (auto& dk : deck) { dk.regInit = false; dk.last = nullptr; }
+    for (int d = 0; d < 4; ++d) { auto& dk = deck[d]; dk.regInit = false; dk.last = nullptr; dk.lfoPh = d * .25; dk.shCur = rnd.nextFloat() * 2 - 1; dk.shNext = rnd.nextFloat() * 2 - 1; for (auto& g : dk.gr) g.on = false; }
 }
 
 inline float Engine::readS(const SampleData* s, int ch, double p) const {
@@ -100,7 +100,7 @@ void Engine::process(juce::AudioBuffer<float>& out, const juce::AudioBuffer<floa
     if (first) { mot = P.play ? 1.f : 0.f; gate = gateT; for (int k = 0; k < 6; ++k) smWet[k] = onF[k] ? 1.f : 0.f; }
 
     // ---- preparar cintas
-    struct DeckRun { SampleData* s; double A, L, xf; float tRatio, g, pl, pr, fx; bool rev; };
+    struct DeckRun { SampleData* s; double A, L, xf, scanInc; float tRatio, g, pl, pr, fx, gNorm, gLen, dens, spray; bool rev, gran; };
     DeckRun run[4];
     bool anySolo = false; for (int d = 0; d < 4; ++d) anySolo |= P.d[d].solo && P.d[d].on;
     for (int d = 0; d < 4; ++d) {
@@ -108,14 +108,26 @@ void Engine::process(juce::AudioBuffer<float>& out, const juce::AudioBuffer<floa
         if (R.s != dk.last) { dk.last = R.s; dk.regInit = false; dk.fade = 0; dk.wear = 0; dk.ratio = 0; for (int c = 0; c < 2; ++c) { dk.lp[c].reset(); dk.hp[c].reset(); } }
         if (R.s == nullptr || R.s->len() < 256 || !P.d[d].on || (anySolo && !P.d[d].solo)) { R.s = nullptr; dk.uiPos = -1; continue; }
         const double N = R.s->len(), minL = juce::jmax(64.0, .02 * R.s->rate);
-        const double A = juce::jlimit(0.0, N - minL, (double) P.d[d].st * N), L = juce::jmax(minL, (double) P.d[d].ln * (N - A));
-        if (!dk.regInit) { dk.regA = A; dk.regL = L; dk.pos = P.d[d].rev ? A + L - 1 : A; dk.regInit = true; }
-        else { const double k = 1.0 - std::exp(-ns / (.08 * fs)); dk.regA += (A - dk.regA) * k; dk.regL += (L - dk.regL) * k; }
-        if (restart) dk.pos = P.d[d].rev ? dk.regA + dk.regL - 1 : dk.regA;
+        // LFO que mueve el inicio y el final del bucle
+        const auto& D = P.d[d]; float v = 0;
+        { double ph = dk.lfoPh + em(D.lfoRate, .01f, 8.f) * ns / fs; if (ph >= 1) { ph -= std::floor(ph); dk.shCur = dk.shNext; dk.shNext = rnd.nextFloat() * 2.f - 1.f; } dk.lfoPh = ph;
+          const float f = (float) ph;
+          switch (D.lfoShape) { case 0: v = std::sin(TWO_PI * f); break; case 1: v = 1.f - 4.f * std::abs(f - .5f); break; case 2: v = 2.f * f - 1.f; break;
+              case 3: v = f < .5f ? 1.f : -1.f; break; case 4: v = dk.shCur; break; default: { const float t = f * f * (3.f - 2.f * f); v = dk.shCur + (dk.shNext - dk.shCur) * t; } } }
+        double a = D.st, b = D.st + D.ln * (1.f - D.st);
+        a = juce::jlimit(0.0, 1.0, a + D.lfoSt * v * .5); b = juce::jlimit(0.0, 1.0, b + D.lfoEn * v * .5); if (b < a) std::swap(a, b);
+        const double L = juce::jlimit(minL, N, (b - a) * N); const double A = juce::jlimit(0.0, N - L, a * N);
+        if (!dk.regInit) { dk.regA = A; dk.regL = L; dk.pos = P.d[d].rev ? A + L - 1 : A; dk.scan = A; dk.regInit = true; }
+        else { const double k = 1.0 - std::exp(-ns / (.02 * fs)); dk.regA += (A - dk.regA) * k; dk.regL += (L - dk.regL) * k; }
+        dk.uiA = (float) (dk.regA / N); dk.uiB = (float) ((dk.regA + dk.regL) / N);
+        if (restart) { dk.pos = P.d[d].rev ? dk.regA + dk.regL - 1 : dk.regA; dk.scan = dk.regA; }
         R.A = dk.regA; R.L = dk.regL; R.xf = juce::jmin(R.L * .25, .03 * R.s->rate); R.rev = P.d[d].rev;
         R.tRatio = (float) (std::exp2((P.d[d].spd + tr) / 12.0) * R.s->rate / fs);
         if (dk.ratio <= 0) dk.ratio = R.tRatio;
         R.g = P.d[d].vol * P.d[d].vol * 1.4f; R.fx = P.d[d].fx;
+        R.gran = D.gran; R.scanInc = R.s->rate / fs * D.scan * (D.rev ? -1.0 : 1.0); R.dens = em(D.gDens, .5f, 80.f); R.gLen = em(D.gSize, .01f, 1.f); R.spray = D.gSpray;
+        R.gNorm = 1.5f / std::sqrt(juce::jmax(1.f, R.dens * R.gLen));
+        if (!R.gran) for (auto& g : dk.gr) g.on = false;
         const float pan = P.d[d].pan; R.pl = std::cos(pan * 1.5707963f) * 1.4142f; R.pr = std::sin(pan * 1.5707963f) * 1.4142f;
         // filtro del canal + desgaste (la cinta pierde agudos al desintegrarse)
         const float f = P.d[d].flt; float lpF = f < .5f ? em(f / .5f, 200.f, 20000.f) : 20000.f; const float hpF = f > .5f ? em((f - .5f) / .5f, 20.f, 5000.f) : 15.f;
@@ -138,23 +150,40 @@ void Engine::process(juce::AudioBuffer<float>& out, const juce::AudioBuffer<floa
         for (int d = 0; d < 4; ++d) {
             auto& Rn = run[d]; if (Rn.s == nullptr) continue; auto& dk = deck[d];
             dk.ratio += (Rn.tRatio - dk.ratio) * cRatio;
-            const double inc = (double) dk.ratio * mot * (Rn.rev ? -1.0 : 1.0);
-            dk.pos += inc; const double B = Rn.A + Rn.L; bool wrapped = false;
-            if (dk.pos >= B || dk.pos < Rn.A) {
-                if (dk.pos >= B && dk.pos < B + Rn.L) dk.pos -= Rn.L; else if (dk.pos < Rn.A && dk.pos >= Rn.A - Rn.L) dk.pos += Rn.L;
-                else { dk.pos = Rn.A + std::fmod(dk.pos - Rn.A, Rn.L); if (dk.pos < Rn.A) dk.pos += Rn.L; }
-                wrapped = true;
-            }
+            const double B = Rn.A + Rn.L; bool wrapped = false;
+            auto wrapIn = [&](double& p) { if (p >= B || p < Rn.A) {
+                if (p >= B && p < B + Rn.L) p -= Rn.L; else if (p < Rn.A && p >= Rn.A - Rn.L) p += Rn.L;
+                else { p = Rn.A + std::fmod(p - Rn.A, Rn.L); if (p < Rn.A) p += Rn.L; } return true; } return false; };
+            if (Rn.gran) { dk.scan += Rn.scanInc * mot; wrapped = wrapIn(dk.scan); dk.pos = dk.scan; }
+            else { dk.pos += (double) dk.ratio * mot * (Rn.rev ? -1.0 : 1.0); wrapped = wrapIn(dk.pos); }
             if (wrapped && wearInc > 0) dk.wear = juce::jmin(1.f, dk.wear + wearInc);
             // cortes de señal por cinta gastada
             if (dk.dropLeft > 0) --dk.dropLeft;
             else if (dk.wear > .02f && rnd.nextFloat() < dk.wear * dk.wear * 2.f / ffs) { dk.dropLeft = (int) ((.03f + .22f * rnd.nextFloat()) * ffs); dk.dropT = 1.f - dk.wear * (.5f + .5f * rnd.nextFloat()); }
             dk.drop += ((dk.dropLeft > 0 ? dk.dropT : 1.f) - dk.drop) * .003f;
             dk.fade = juce::jmin(1.f, dk.fade + cFade);
-            float sL = readS(Rn.s, 0, dk.pos), sR = readS(Rn.s, 1, dk.pos);
+            float sL = 0, sR = 0;
+            if (Rn.gran) { // granos dentro de la zona del bucle
+                if (--dk.gNext <= 0 && mot > .02f) {
+                    dk.gNext = (int) (ffs / Rn.dens * (.5f + rnd.nextFloat()));
+                    for (auto& g : dk.gr) if (!g.on) {
+                        g.len = juce::jmax(32, (int) (Rn.gLen * ffs * (.8f + .4f * rnd.nextFloat()))); g.age = 0;
+                        g.pos = dk.scan + (rnd.nextDouble() - .5) * Rn.spray * Rn.L; wrapIn(g.pos);
+                        const float pj = .5f + (rnd.nextFloat() - .5f) * Rn.spray * .7f; g.pl = std::cos(pj * 1.5707963f) * 1.4142f; g.pr = std::sin(pj * 1.5707963f) * 1.4142f;
+                        g.on = true; break; }
+                }
+                const double ginc = (double) dk.ratio * mot * (Rn.rev ? -1.0 : 1.0);
+                for (auto& g : dk.gr) if (g.on) {
+                    const float win = .5f - .5f * std::cos(TWO_PI * (float) g.age / (float) g.len);
+                    sL += readS(Rn.s, 0, g.pos) * win * g.pl; sR += readS(Rn.s, 1, g.pos) * win * g.pr;
+                    g.pos += ginc; wrapIn(g.pos); if (++g.age >= g.len) g.on = false; }
+                sL *= Rn.gNorm; sR *= Rn.gNorm;
+            } else {
+            sL = readS(Rn.s, 0, dk.pos); sR = readS(Rn.s, 1, dk.pos);
             if (dk.pos > B - Rn.xf) { // fundido de igual potencia en el empalme del bucle
                 const float t = (float) ((dk.pos - (B - Rn.xf)) / Rn.xf), a = std::cos(t * 1.5707963f), b = std::sin(t * 1.5707963f);
                 sL = sL * a + readS(Rn.s, 0, dk.pos - Rn.L) * b; sR = sR * a + readS(Rn.s, 1, dk.pos - Rn.L) * b; }
+            }
             const float g = Rn.g * dk.fade * gate * motAmp * (1.f - .45f * dk.wear) * dk.drop;
             sL = dk.hp[0].tick(dk.lp[0].tick(sL)); sR = dk.hp[1].tick(dk.lp[1].tick(sR));
             sL *= g * Rn.pl; sR *= g * Rn.pr;

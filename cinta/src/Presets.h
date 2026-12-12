@@ -15,6 +15,9 @@ static const CintaPreset PRESETS[] = {
     { "Microcasete fantasma", "tModel=2 wow=0.5 flut=0.5 sat=0.5 hiss=0.3 age=0.4 eModel=1 eInt=0.5 rMix=0.35" },
     { "Muelle surf", "mOn=1 mDec=0.7 mTone=0.65 mMix=0.55 eHeads=0 eRate=0.7 eInt=0.25 eVol=0.35 rOn=0" },
     { "Octavas fantasma", "spd2=-12 spd3=12 spd4=-24 cOn=1 nOn=1 nPitch=0.6 nMix=0.5 rMix=0.4" },
+    { "Bucles que respiran", "lfoSt1=0.3 lfoEn1=-0.3 lfoRate1=0.25 lfoSt2=0.2 lfoEn2=-0.2 lfoRate2=0.2 lfoShape2=5 lfoSt3=0.4 lfoEn3=0.4 lfoRate3=0.15 lfoShape3=1 ln1=0.3 ln2=0.3 ln3=0.2 rMix=0.35" },
+    { "Granos a la deriva", "gr1=1 gr2=1 gr3=1 gr4=1 scan1=0.1 scan2=-0.15 scan3=0.25 scan4=0 gSize1=0.55 gSize2=0.6 gDens1=0.55 gDens2=0.5 gSpray1=0.3 gSpray2=0.4 lfoSt1=0.3 lfoShape1=5 lfoRate1=0.2 spd2=-12 nOn=0 rSize=0.9 rMix=0.45 eOn=0" },
+    { "Granos rotos + eco", "gr3=1 gr4=1 gSize3=0.15 gDens3=0.7 gSpray3=0.8 gSize4=0.1 gDens4=0.6 scan3=1 scan4=-1 lfoSt3=0.6 lfoEn3=0.6 lfoShape3=4 lfoRate3=0.55 eModel=0 eHeads=6 eInt=0.6 eVol=0.5" },
     { "Limpio", "tOn=0 eOn=0 rOn=0" },
 };
 static constexpr int NUM_PRESETS = (int) (sizeof(PRESETS) / sizeof(PRESETS[0]));

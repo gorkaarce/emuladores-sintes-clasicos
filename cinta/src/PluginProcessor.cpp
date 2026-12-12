@@ -34,6 +34,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout CintaProcessor::layout() {
         add("st" + n, c + "inicio", 0.f);
         add("ln" + n, c + "longitud", 1.f);
         add("fx" + n, c + U("envío a efectos"), 1.f);
+        tog("gr" + n, c + "granular", false);
+        cho("lfoShape" + n, c + "LFO forma", { "Seno", U("Triángulo"), "Rampa", "Cuadrada", "Azar", "Deriva" }, 0);
+        add("lfoRate" + n, c + "LFO velocidad", .3f, [](float v, int) { const float hz = cinta::em(v, .01f, 8.f); return hz < 1 ? juce::String(1.f / hz, 1) + " s" : juce::String(hz, 2) + " Hz"; });
+        auto bip = [](float v, int) { const int p = juce::roundToInt(v * 100); return (p > 0 ? "+" : "") + juce::String(p) + " %"; };
+        l.add(std::make_unique<APF>(juce::ParameterID { "lfoSt" + n, 1 }, c + "LFO inicio", juce::NormalisableRange<float>(-1.f, 1.f), 0.f, Attr().withStringFromValueFunction(bip)));
+        l.add(std::make_unique<APF>(juce::ParameterID { "lfoEn" + n, 1 }, c + "LFO final", juce::NormalisableRange<float>(-1.f, 1.f), 0.f, Attr().withStringFromValueFunction(bip)));
+        l.add(std::make_unique<APF>(juce::ParameterID { "scan" + n, 1 }, c + "avance", juce::NormalisableRange<float>(-2.f, 2.f, .001f), .5f,
+            Attr().withStringFromValueFunction([](float v, int) { return std::abs(v) < .005f ? U("Congelado") : "x" + juce::String(v, 2); })));
+        add("gSize" + n, c + U("grano tamaño"), .4f, [](float v, int) { return juce::String(juce::roundToInt(cinta::em(v, .01f, 1.f) * 1000)) + " ms"; });
+        add("gDens" + n, c + "grano densidad", .4f, [](float v, int) { return juce::String(cinta::em(v, .5f, 80.f), 1) + " /s"; });
+        add("gSpray" + n, c + U("grano dispersión"), .2f);
     }
     // CINTA
     tog("tOn", "Cinta", true);
@@ -92,7 +103,9 @@ cinta::Params CintaProcessor::snapshot() const {
     P.play = pv(a, "play") > .5f; P.midiMode = (int) pv(a, "midiMode"); P.inGain = pv(a, "inGain"); P.out = pv(a, "out");
     for (int d = 0; d < 4; ++d) { const juce::String n(d + 1); auto& D = P.d[d];
         D.on = pv(a, "on" + n) > .5f; D.solo = pv(a, "solo" + n) > .5f; D.rev = pv(a, "rv" + n) > .5f; D.vol = pv(a, "vol" + n); D.pan = pv(a, "pan" + n);
-        D.spd = pv(a, "spd" + n); D.flt = pv(a, "flt" + n); D.st = pv(a, "st" + n); D.ln = pv(a, "ln" + n); D.fx = pv(a, "fx" + n); }
+        D.spd = pv(a, "spd" + n); D.flt = pv(a, "flt" + n); D.st = pv(a, "st" + n); D.ln = pv(a, "ln" + n); D.fx = pv(a, "fx" + n);
+        D.gran = pv(a, "gr" + n) > .5f; D.lfoShape = (int) pv(a, "lfoShape" + n); D.lfoRate = pv(a, "lfoRate" + n); D.lfoSt = pv(a, "lfoSt" + n); D.lfoEn = pv(a, "lfoEn" + n);
+        D.scan = pv(a, "scan" + n); D.gSize = pv(a, "gSize" + n); D.gDens = pv(a, "gDens" + n); D.gSpray = pv(a, "gSpray" + n); }
     P.tOn = pv(a, "tOn") > .5f; P.tModel = (int) pv(a, "tModel"); P.wow = pv(a, "wow"); P.flut = pv(a, "flut"); P.sat = pv(a, "sat"); P.hiss = pv(a, "hiss"); P.age = pv(a, "age"); P.dis = pv(a, "dis");
     P.cOn = pv(a, "cOn") > .5f; P.cRate = pv(a, "cRate"); P.cDepth = pv(a, "cDepth"); P.cMix = pv(a, "cMix");
     P.eOn = pv(a, "eOn") > .5f; P.eModel = (int) pv(a, "eModel"); P.eHeads = (int) pv(a, "eHeads"); P.eRate = pv(a, "eRate"); P.eInt = pv(a, "eInt"); P.eVol = pv(a, "eVol");

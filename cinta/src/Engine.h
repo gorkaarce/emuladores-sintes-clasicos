@@ -14,7 +14,8 @@ struct SampleData {
     int len() const { return buf.getNumSamples(); }
 };
 
-struct DeckP { bool on = true, rev = false, solo = false; float vol = .7f, pan = .5f, spd = 0, flt = .5f, st = 0, ln = 1, fx = 1; };
+struct DeckP { bool on = true, rev = false, solo = false, gran = false; float vol = .7f, pan = .5f, spd = 0, flt = .5f, st = 0, ln = 1, fx = 1;
+               int lfoShape = 0; float lfoRate = .3f, lfoSt = 0, lfoEn = 0, scan = .5f, gSize = .4f, gDens = .4f, gSpray = .2f; };
 
 struct Params {
     bool play = true; int midiMode = 0; float inGain = .5f, out = .7f;
@@ -27,17 +28,20 @@ struct Params {
     bool rOn = true; float rSize = .6f, rMix = .25f;
 };
 
+struct Grain { bool on = false; double pos = 0, inc = 1; int len = 0, age = 0; float pl = .7f, pr = .7f; };
+
 struct Deck {
     std::atomic<SampleData*> smp { nullptr };
-    std::atomic<float> uiPos { -1 }, uiWear { 0 };
+    std::atomic<float> uiPos { -1 }, uiWear { 0 }, uiA { 0 }, uiB { 1 };
     // estado del audio
     SampleData* last = nullptr;
     double pos = 0, regA = 0, regL = 0; bool regInit = false;
     float ratio = 0, wear = 0, fade = 0, drop = 1, dropT = 1; int dropLeft = 0;
     Biquad lp[2], hp[2];
+    // LFO de inicio/final y granos propios
+    double lfoPh = 0; float shCur = 0, shNext = 0; double scan = 0; int gNext = 0; std::array<Grain, 32> gr;
 };
 
-struct Grain { bool on = false; double pos = 0, inc = 1; int len = 0, age = 0; float pl = .7f, pr = .7f; };
 
 class Engine {
 public:
