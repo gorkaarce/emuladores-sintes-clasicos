@@ -22,7 +22,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiraProcessor::layout() {
 }
 
 LiraProcessor::LiraProcessor()
-    : AudioProcessor(BusesProperties().withInput("Entrada", juce::AudioChannelSet::stereo(), false)
+    : AudioProcessor(BusesProperties().withInput("Entrada", juce::AudioChannelSet::stereo(), true)
+                                      .withInput("Micro (sidechain)", juce::AudioChannelSet::stereo(), true)
                                       .withOutput("Salida", juce::AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "LIRIO8", layout()) {
     for (int i = 0; i < NUM_F; ++i) fp[i] = apvts.getRawParameterValue(F_ID[i]);
@@ -38,8 +39,9 @@ LiraProcessor::LiraProcessor()
 
 bool LiraProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
     if (l.getMainOutputChannelSet() != juce::AudioChannelSet::stereo()) return false;
-    const auto in = l.getMainInputChannelSet();
-    return in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
+    for (int i = 0; i < l.inputBuses.size(); ++i) { const auto in = l.getChannelSet(true, i);
+        if (!(in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono())) return false; }
+    return true;
 }
 
 void LiraProcessor::prepareToPlay(double sampleRate, int bs) {
@@ -65,12 +67,18 @@ void LiraProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer
     bool playing = false; double ppq = 0, bpm = 120;
     if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) {
         playing = pos->getIsPlaying(); if (auto p = pos->getPpqPosition()) ppq = *p; if (auto b = pos->getBpm()) bpm = *b; }
-    const int inCh = getTotalNumInputChannels();
-    const juce::AudioBuffer<float>* inPtr = nullptr;
-    juce::AudioBuffer<float> inView;
-    if (inCh > 0 && buf.getNumSamples() <= inCopy.getNumSamples()) {
-        for (int c = 0; c < 2; ++c) inCopy.copyFrom(c, 0, buf, juce::jmin(c, inCh - 1), 0, buf.getNumSamples());
-        inView.setDataToReferTo(inCopy.getArrayOfWritePointers(), 2, buf.getNumSamples()); inPtr = &inView; }
+    // entrada de audio: bus principal (app suelta) + sidechain (micro elegido en el host), mezclados
+    const juce::AudioBuffer<float>* inPtr = nullptr; juce::AudioBuffer<float> inView; const int ns = buf.getNumSamples();
+    if (ns <= inCopy.getNumSamples()) {
+        bool any = false;
+        for (int b = 0; b < getBusCount(true); ++b) {
+            auto* bus = getBus(true, b); if (bus == nullptr || !bus->isEnabled() || bus->getNumberOfChannels() == 0) continue;
+            auto in = getBusBuffer(buf, true, b); const int nc = in.getNumChannels(); if (nc == 0) continue;
+            for (int c = 0; c < 2; ++c) { if (!any) inCopy.copyFrom(c, 0, in, juce::jmin(c, nc - 1), 0, ns); else inCopy.addFrom(c, 0, in, juce::jmin(c, nc - 1), 0, ns); }
+            any = true;
+        }
+        if (any) { inView.setDataToReferTo(inCopy.getArrayOfWritePointers(), 2, ns); inPtr = &inView; }
+    }
     buf.clear();
     engine.process(buf, inPtr, midi, P, playing, ppq, bpm);
     midi.clear();
