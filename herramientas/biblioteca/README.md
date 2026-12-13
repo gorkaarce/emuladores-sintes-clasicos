@@ -11,3 +11,9 @@ Las grabaciones y la biblioteca resultante NO se suben al repo.
   - `indice.csv` y `LEEME.txt`.
 
 Requisitos: `pip install numpy scipy soundfile`.
+
+## Voces
+- `vad.py`: busca voz en las grabaciones (detector webrtcvad + modulación silábica).
+- `voces.py`: genera voces con textos originales (sin personas reales) usando espeak-ng + MBROLA
+  (`apt install espeak-ng mbrola mbrola-es3 mbrola-es4`) en estilos sermón, megafonía, onda corta,
+  susurros, emisora de números y coros estirados para drones.
