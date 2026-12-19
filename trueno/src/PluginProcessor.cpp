@@ -234,7 +234,8 @@ void TruenoProcessor::loadPreset(int i) {
     // valores por defecto del maestro, luego lo que diga el preset
     for (auto* id : { "dTime", "dFb", "fxRet", "dSync", "dVint", "lRate", "lDepth", "lWave", "lVoice", "lDest", "lSync", "cThr", "cRatio", "cRel", "cGain", "mDrive", "mVol", "groove" })
         if (auto* p = apvts.getParameter(id)) { p->beginChangeGesture(); p->setValueNotifyingHost(p->getDefaultValue()); p->endChangeGesture(); }
-    for (int t = 0; t < NT; ++t) { kit.speed[t] = 4; kit.dir[t] = 0; kit.shuf[t] = 0; kit.mute[t] = false; kit.eucOn[t] = false; }
+    userKitName.clear(); const bool pat = !keepPattern;
+    if (pat) for (int t = 0; t < NT; ++t) { kit.speed[t] = 4; kit.dir[t] = 0; kit.shuf[t] = 0; kit.mute[t] = false; kit.eucOn[t] = false; }
     auto tk = juce::StringArray::fromTokens(U(pr.p), " ", ""); tk.removeEmptyStrings();
     for (int j = 0; j < tk.size(); ++j) {
         const auto key = tk[j].upToFirstOccurrenceOf("=", false, false), val = tk[j].fromFirstOccurrenceOf("=", false, false);
@@ -242,13 +243,14 @@ void TruenoProcessor::loadPreset(int i) {
             setParam(sid(t, "algo"), val.getFloatValue()); setParam(sid(t, "mode"), tk[j + 1].getFloatValue()); setParam(sid(t, "vcf"), tk[j + 2].getFloatValue());
             for (int k = 0; k < NK; ++k) setParam(vid(t, k), tk[j + 3 + k].getFloatValue());
             j += 10; continue; }
+        if (!pat && (key == "g" || key == "bpm" || key.startsWith("sp") || key.startsWith("dr") || key.startsWith("sh"))) continue;
         if (key == "g") setParam("groove", val.getFloatValue());
         else if (key.startsWith("sp")) kit.speed[juce::jlimit(0, NT - 1, key.getTrailingIntValue() - 1)] = val.getIntValue();
         else if (key.startsWith("dr")) kit.dir[juce::jlimit(0, NT - 1, key.getTrailingIntValue() - 1)] = val.getIntValue();
         else if (key.startsWith("sh")) kit.shuf[juce::jlimit(0, NT - 1, key.getTrailingIntValue() - 1)] = val.getIntValue();
         else setParam(key, val.getFloatValue());
     }
-    for (int t = 0; t < NT; ++t) putPattern(kit, t, pr.pat[t]);
+    if (pat) for (int t = 0; t < NT; ++t) putPattern(kit, t, pr.pat[t]);
     ++version;
 }
 
@@ -304,8 +306,8 @@ void TruenoProcessor::randomKit() {
 }
 
 // ---------------- estado
-void TruenoProcessor::getStateInformation(juce::MemoryBlock& data) {
-    auto st = apvts.copyState(); st.setProperty("preset", currentPreset, nullptr);
+juce::ValueTree TruenoProcessor::makeState() {
+    auto st = apvts.copyState(); st.setProperty("preset", currentPreset, nullptr); st.setProperty("userKit", userKitName, nullptr); st.setProperty("keepPat", keepPattern, nullptr);
     juce::ValueTree k("KIT");
     for (int t = 0; t < NT; ++t) { juce::ValueTree tr("T"); tr.setProperty("len", kit.len[t].load(), nullptr); tr.setProperty("speed", kit.speed[t].load(), nullptr); tr.setProperty("dir", kit.dir[t].load(), nullptr);
         tr.setProperty("shuf", kit.shuf[t].load(), nullptr); tr.setProperty("mute", kit.mute[t].load(), nullptr); tr.setProperty("eK", kit.eucK[t].load(), nullptr); tr.setProperty("eR", kit.eucRot[t].load(), nullptr); tr.setProperty("eOn", kit.eucOn[t].load(), nullptr);
@@ -316,30 +318,98 @@ void TruenoProcessor::getStateInformation(juce::MemoryBlock& data) {
     juce::String sl; for (int i = 0; i < kit.nsl; ++i) sl << kit.sl[i].load() << " ";
     k.setProperty("slices", sl, nullptr); k.setProperty("sample", cur ? cur->path : juce::String(), nullptr);
     st.appendChild(k, nullptr);
-    if (auto x = st.createXml()) copyXmlToBinary(*x, data);
+    return st;
+}
+
+void TruenoProcessor::getStateInformation(juce::MemoryBlock& data) { if (auto x = makeState().createXml()) copyXmlToBinary(*x, data); }
+
+// pattern: pasos y ajustes de pista · sound: sonidos de las voces y la muestra
+void TruenoProcessor::applyKit(const juce::ValueTree& k, bool pattern, bool sound, const juce::File& base) {
+    if (!k.isValid()) return;
+    if (pattern) for (int t = 0; t < NT && t < k.getNumChildren(); ++t) { auto tr = k.getChild(t);
+        kit.len[t] = juce::jlimit(1, MAXLEN, (int) tr.getProperty("len", 16)); kit.speed[t] = juce::jlimit(0, 8, (int) tr.getProperty("speed", 4)); kit.dir[t] = juce::jlimit(0, 3, (int) tr.getProperty("dir", 0));
+        kit.shuf[t] = juce::jlimit(0, 15, (int) tr.getProperty("shuf", 0)); kit.mute[t] = (bool) tr.getProperty("mute", false); kit.eucK[t] = (int) tr.getProperty("eK", 4); kit.eucRot[t] = (int) tr.getProperty("eR", 0); kit.eucOn[t] = (bool) tr.getProperty("eOn", false);
+        const auto s = tr.getProperty("st").toString(), ra = tr.getProperty("rat").toString(), co = tr.getProperty("cond").toString();
+        for (int i = 0; i < MAXLEN; ++i) { kit.clearStep(t, i); if (i < s.length()) kit.st[t][i] = (uint8_t) juce::jlimit(0, 2, (int) (s[i] - '0'));
+            if (i < ra.length()) kit.rat[t][i] = (uint8_t) juce::jlimit(1, 5, (int) (ra[i] - '0')); if (i < co.length()) kit.cond[t][i] = (uint8_t) juce::jlimit(0, 12, (int) (co[i] - 'a')); }
+        auto lt = juce::StringArray::fromTokens(tr.getProperty("lk").toString(), " ", ""); lt.removeEmptyStrings();
+        for (auto& e : lt) { auto p = juce::StringArray::fromTokens(e, ":", ""); if (p.size() == 3) { const int i = p[0].getIntValue(), q = p[1].getIntValue(); if (i >= 0 && i < MAXLEN && q >= 0 && q < NK) kit.lk[t][i][q] = p[2].getFloatValue(); } } }
+    if (sound) {
+        const auto path = k.getProperty("sample").toString();
+        juce::File f; if (path.isNotEmpty()) f = juce::File::isAbsolutePath(path) ? juce::File(path) : base.getChildFile(path);
+        if (f.existsAsFile() && loadFile(f, 0)) {
+            auto sv = juce::StringArray::fromTokens(k.getProperty("slices").toString(), " ", ""); sv.removeEmptyStrings();
+            std::vector<int> v; for (auto& q : sv) v.push_back(juce::jlimit(0, juce::jmax(0, cur->len() - 1), q.getIntValue())); if (v.empty()) v.push_back(0); setSlices(v);
+        } else { if (path.isNotEmpty()) say(U("No encuentro la muestra: ") + path); clearSample(); }
+    }
 }
 
 void TruenoProcessor::setStateInformation(const void* data, int size) {
     auto x = getXmlFromBinary(data, size); if (!x) return;
     auto st = juce::ValueTree::fromXml(*x); if (!st.isValid()) return;
     auto k = st.getChildWithName("KIT"); st.removeChild(k, nullptr);
-    currentPreset = st.getProperty("preset", 0); apvts.replaceState(st);
-    if (k.isValid()) {
-        for (int t = 0; t < NT && t < k.getNumChildren(); ++t) { auto tr = k.getChild(t);
-            kit.len[t] = juce::jlimit(1, MAXLEN, (int) tr.getProperty("len", 16)); kit.speed[t] = juce::jlimit(0, 8, (int) tr.getProperty("speed", 4)); kit.dir[t] = juce::jlimit(0, 3, (int) tr.getProperty("dir", 0));
-            kit.shuf[t] = juce::jlimit(0, 15, (int) tr.getProperty("shuf", 0)); kit.mute[t] = (bool) tr.getProperty("mute", false); kit.eucK[t] = (int) tr.getProperty("eK", 4); kit.eucRot[t] = (int) tr.getProperty("eR", 0); kit.eucOn[t] = (bool) tr.getProperty("eOn", false);
-            const auto s = tr.getProperty("st").toString(), ra = tr.getProperty("rat").toString(), co = tr.getProperty("cond").toString();
-            for (int i = 0; i < MAXLEN; ++i) { kit.clearStep(t, i); if (i < s.length()) kit.st[t][i] = (uint8_t) juce::jlimit(0, 2, (int) (s[i] - '0'));
-                if (i < ra.length()) kit.rat[t][i] = (uint8_t) juce::jlimit(1, 5, (int) (ra[i] - '0')); if (i < co.length()) kit.cond[t][i] = (uint8_t) juce::jlimit(0, 12, (int) (co[i] - 'a')); }
-            auto lt = juce::StringArray::fromTokens(tr.getProperty("lk").toString(), " ", ""); lt.removeEmptyStrings();
-            for (auto& e : lt) { auto p = juce::StringArray::fromTokens(e, ":", ""); if (p.size() == 3) { const int i = p[0].getIntValue(), q = p[1].getIntValue(); if (i >= 0 && i < MAXLEN && q >= 0 && q < NK) kit.lk[t][i][q] = p[2].getFloatValue(); } } }
-        const auto path = k.getProperty("sample").toString();
-        if (path.isNotEmpty() && juce::File::isAbsolutePath(path) && loadFile(juce::File(path), 0)) {
-            auto sv = juce::StringArray::fromTokens(k.getProperty("slices").toString(), " ", ""); sv.removeEmptyStrings();
-            std::vector<int> v; for (auto& q : sv) v.push_back(juce::jlimit(0, juce::jmax(0, cur->len() - 1), q.getIntValue())); if (v.empty()) v.push_back(0); setSlices(v);
-        } else clearSample();
-    }
+    currentPreset = st.getProperty("preset", 0); userKitName = st.getProperty("userKit").toString(); keepPattern = (bool) st.getProperty("keepPat", false);
+    apvts.replaceState(st);
+    applyKit(k, true, true, {});
     ++version;
+}
+
+// ---------------- kits del usuario
+juce::File TruenoProcessor::kitsDir() const {
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Emuladores").getChildFile("Trueno").getChildFile("Kits");
+}
+juce::Array<juce::File> TruenoProcessor::userKits() const {
+    auto a = kitsDir().findChildFiles(juce::File::findFiles, false, "*.trueno");
+    struct Cmp { int compareElements(const juce::File& x, const juce::File& y) const { return x.getFileNameWithoutExtension().compareNatural(y.getFileNameWithoutExtension()); } } cmp;
+    a.sort(cmp); return a;
+}
+
+bool TruenoProcessor::saveUserKit(const juce::String& rawName) {
+    const auto name = juce::File::createLegalFileName(rawName.trim()); if (name.isEmpty()) return false;
+    auto dir = kitsDir(); if (!dir.createDirectory()) { say(U("No puedo crear la carpeta de kits")); return false; }
+    auto st = makeState(); auto k = st.getChildWithName("KIT");
+    // la muestra viaja con el kit: se copia a Kits\Muestras y se guarda con ruta relativa
+    if (cur) {
+        auto md = dir.getChildFile("Muestras"); md.createDirectory();
+        juce::File src(cur->path); juce::File dst;
+        if (src.existsAsFile() && src.isAChildOf(md)) dst = src;
+        else {
+            const auto base = juce::File::createLegalFileName(src.existsAsFile() ? src.getFileNameWithoutExtension() : name + " muestra");
+            const auto ext = src.existsAsFile() ? src.getFileExtension() : juce::String(".wav");
+            dst = md.getChildFile(base + ext);
+            for (int n = 2; dst.existsAsFile() && !(src.existsAsFile() && dst.getSize() == src.getSize()); ++n) dst = md.getChildFile(base + " " + juce::String(n) + ext);
+            if (!dst.existsAsFile()) {
+                bool ok = false;
+                if (src.existsAsFile()) ok = src.copyFileTo(dst);
+                else { juce::WavAudioFormat wav;
+                    if (auto os = std::unique_ptr<juce::FileOutputStream>(dst.createOutputStream()))
+                        if (auto w = std::unique_ptr<juce::AudioFormatWriter>(wav.createWriterFor(os.get(), cur->rate, (unsigned) cur->buf.getNumChannels(), 24, {}, 0))) { os.release(); ok = w->writeFromAudioSampleBuffer(cur->buf, 0, cur->len()); } }
+                if (!ok) dst = juce::File();
+            }
+        }
+        if (dst.existsAsFile()) k.setProperty("sample", "Muestras/" + dst.getFileName(), nullptr);
+    }
+    st.setProperty("userKit", name, nullptr); st.setProperty("trueno", 1, nullptr);
+    auto xml = st.createXml(); if (!xml) return false;
+    if (!xml->writeTo(dir.getChildFile(name + ".trueno"))) { say(U("No he podido guardar el kit")); return false; }
+    userKitName = name; say(U("Kit guardado: ") + name); ++version;
+    return true;
+}
+
+bool TruenoProcessor::loadUserKit(const juce::File& f) {
+    auto xml = juce::XmlDocument::parse(f); if (!xml) return false;
+    auto st = juce::ValueTree::fromXml(*xml); if (!st.isValid()) return false;
+    snapshot();
+    const bool pat = !keepPattern;
+    auto k = st.getChildWithName("KIT");
+    for (int i = 0; i < st.getNumChildren(); ++i) { auto c = st.getChild(i); if (!c.hasProperty("id")) continue;
+        const auto id = c.getProperty("id").toString();
+        if (id == "run" || id == "sync" || id == "clockOut" || id == "recSrc" || id == "recBars") continue;
+        if (!pat && (id == "bpm" || id == "groove")) continue;
+        if (auto* p = apvts.getParameter(id)) { p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1((float) c.getProperty("value"))); p->endChangeGesture(); } }
+    applyKit(k, pat, true, f.getParentDirectory());
+    userKitName = f.getFileNameWithoutExtension(); say(U("Kit: ") + userKitName + (pat ? juce::String() : U(" (patrón mantenido)"))); ++version;
+    return true;
 }
 
 juce::AudioProcessorEditor* TruenoProcessor::createEditor() { return new TruenoEditor(*this); }

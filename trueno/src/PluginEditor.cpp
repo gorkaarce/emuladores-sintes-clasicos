@@ -339,10 +339,15 @@ TruenoEditor::TruenoEditor(TruenoProcessor& p) : AudioProcessorEditor(&p), proc(
     auto cb = [&](juce::ComboBox& b, const char* id) { if (auto* pp = dynamic_cast<juce::AudioParameterChoice*>(proc.apvts.getParameter(id))) { int i = 1; for (auto& c : pp->choices) b.addItem(c, i++); }
         comboAtt.add(new juce::AudioProcessorValueTreeState::ComboBoxAttachment(proc.apvts, id, b)); content.addAndMakeVisible(b); };
     cb(lWaveBox, "lWave"); cb(lVoiceBox, "lVoice"); cb(lDestBox, "lDest"); cb(grooveBox, "groove"); cb(recSrcBox, "recSrc"); cb(recBarsBox, "recBars"); cb(syncBox, "sync");
-    for (int i = 0; i < proc.getNumPrograms(); ++i) presetBox.addItem(proc.getProgramName(i), i + 1);
-    presetBox.onChange = [this] { const int i = presetBox.getSelectedId() - 1; if (i >= 0 && i != proc.currentPreset) { proc.loadPreset(i); refreshAll(); } };
-    prevB.onClick = [this] { proc.loadPreset((proc.currentPreset + proc.getNumPrograms() - 1) % proc.getNumPrograms()); refreshAll(); };
-    nextB.onClick = [this] { proc.loadPreset((proc.currentPreset + 1) % proc.getNumPrograms()); refreshAll(); };
+    rebuildPresetList();
+    presetBox.onChange = [this] { const int id = presetBox.getSelectedId(); if (id > 0 && id != currentItem()) { loadItem(id); } };
+    prevB.onClick = [this] { stepItem(-1); };
+    nextB.onClick = [this] { stepItem(1); };
+    saveB.onClick = [this] { askSave(); };
+    saveB.setTooltip(U("Guarda tu kit (sonidos, patrón y la muestra del canal 5 con sus cortes) en Documentos\\Emuladores\\Trueno\\Kits"));
+    keepB.setClickingTogglesState(true); keepB.onClick = [this] { proc.keepPattern = keepB.getToggleState(); };
+    keepB.setTooltip(U("Al cambiar de preset o kit solo cambian los sonidos (y la muestra); el patrón que suena se queda"));
+    content.addAndMakeVisible(saveB); content.addAndMakeVisible(keepB);
     genBox.addItemList({ "Techno", "Roto / IDM", U("Euclídeo"), "Ambiente", "Troceado (canal 5)" }, 1); genBox.setSelectedId(1);
     for (auto* c : { &presetBox, &genBox }) content.addAndMakeVisible(c);
     // conmutadores con LED
@@ -412,6 +417,48 @@ TruenoEditor::TruenoEditor(TruenoProcessor& p) : AudioProcessorEditor(&p), proc(
     selTrack(0); refreshAll();
     startTimerHz(30);
 }
+// ---- lista de presets de fábrica + kits propios (id 1000+)
+void TruenoEditor::rebuildPresetList() {
+    auto files = proc.userKits(); bool same = files.size() == kitFiles.size(); for (int i = 0; same && i < files.size(); ++i) same = files[i] == kitFiles[i];
+    if (!same || presetBox.getNumItems() == 0) {
+        kitFiles = files; presetBox.clear(juce::dontSendNotification);
+        presetBox.addSectionHeading(U("PRESETS"));
+        for (int i = 0; i < proc.getNumPrograms(); ++i) presetBox.addItem(proc.getProgramName(i), i + 1);
+        presetBox.addSectionHeading(U("MIS KITS"));
+        if (kitFiles.isEmpty()) { presetBox.addItem(U("(aún no hay: pulsa GUARDAR)"), 999); presetBox.setItemEnabled(999, false); }
+        for (int i = 0; i < kitFiles.size(); ++i) presetBox.addItem(kitFiles[i].getFileNameWithoutExtension(), 1000 + i);
+    }
+    presetBox.setSelectedId(currentItem(), juce::dontSendNotification);
+}
+int TruenoEditor::currentItem() const {
+    if (proc.userKitName.isNotEmpty()) { for (int i = 0; i < kitFiles.size(); ++i) if (kitFiles[i].getFileNameWithoutExtension() == proc.userKitName) return 1000 + i; return 0; }
+    return proc.currentPreset + 1;
+}
+void TruenoEditor::loadItem(int id) {
+    if (id >= 1000 && id - 1000 < kitFiles.size()) { if (!proc.loadUserKit(kitFiles[id - 1000])) proc.say(U("No he podido abrir ese kit")); }
+    else if (id >= 1 && id <= proc.getNumPrograms()) proc.loadPreset(id - 1);
+    refreshAll();
+}
+void TruenoEditor::stepItem(int d) {
+    juce::Array<int> ids; for (int i = 1; i <= proc.getNumPrograms(); ++i) ids.add(i); for (int i = 0; i < kitFiles.size(); ++i) ids.add(1000 + i);
+    const int at = juce::jmax(0, ids.indexOf(currentItem())); loadItem(ids[(at + d + ids.size()) % ids.size()]);
+}
+void TruenoEditor::askSave() {
+    auto* w = new juce::AlertWindow(U("Guardar kit"), U("Se guardan los sonidos de las 5 voces, el patrón, los locks y la muestra del canal 5 con sus cortes.\nLa muestra se copia a Documentos\\Emuladores\\Trueno\\Kits\\Muestras para que no se pierda."),
+                                    juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor("name", proc.userKitName.isNotEmpty() ? proc.userKitName : U("Mi kit ") + juce::String(kitFiles.size() + 1), U("Nombre"));
+    w->addButton(U("Guardar"), 1, juce::KeyPress(juce::KeyPress::returnKey)); w->addButton(U("Cancelar"), 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<TruenoEditor> safe(this);
+    w->enterModalState(true, juce::ModalCallbackFunction::create([safe, w](int r) {
+        if (r != 1 || safe == nullptr) return;
+        const auto name = juce::File::createLegalFileName(w->getTextEditorContents("name").trim()); if (name.isEmpty()) return;
+        auto doSave = [safe, name] { if (safe != nullptr) { safe->proc.saveUserKit(name); safe->refreshAll(); } };
+        if (safe->proc.kitsDir().getChildFile(name + ".trueno").existsAsFile())
+            juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::QuestionIcon, U("Ya existe"), U("Ya hay un kit llamado \"") + name + U("\". ¿Lo sustituyo?"), U("Sustituir"), U("Cancelar"), safe.getComponent(),
+                juce::ModalCallbackFunction::create([doSave](int ok) { if (ok == 1) doSave(); }));
+        else doSave(); }), true);
+}
+
 TruenoEditor::~TruenoEditor() { stopTimer(); setLookAndFeel(nullptr); }
 
 void TruenoEditor::selTrack(int t) { if (t != cur) lockStep = -1; cur = t; refreshAll(); }
@@ -450,7 +497,7 @@ void TruenoEditor::refreshAll() {
     const int d = proc.kit.dir[cur]; dirB.setButtonText(d == 0 ? U("→ ADELANTE") : d == 1 ? U("← ATRÁS") : d == 2 ? U("↔ PING-PONG") : U("? AL AZAR"));
     eOnB.setToggleState(proc.kit.eucOn[cur], juce::dontSendNotification); muteB.setToggleState(proc.kit.mute[cur], juce::dontSendNotification);
     recB.setToggleState(proc.rec, juce::dontSendNotification);
-    presetBox.setSelectedId(proc.currentPreset + 1, juce::dontSendNotification);
+    rebuildPresetList(); keepB.setToggleState(proc.keepPattern, juce::dontSendNotification);
     grid.repaint(); wave.repaint(); content.repaint();
 }
 
@@ -496,8 +543,8 @@ void TruenoEditor::drawPanel(juce::Graphics& g) {
     g.setColour(col::ink); g.setFont(juce::FontOptions(34.f, juce::Font::bold).withKerningFactor(.32f)); g.drawText("TRUENO", 22, 10, 260, 40, juce::Justification::centredLeft);
     g.setColour(col::red); g.fillRect(24, 50, 196, 3);
     g.setColour(col::ink); g.setFont(juce::FontOptions(12.f, juce::Font::bold).withKerningFactor(.2f)); g.drawText("TD-4   DRUM & DRONE SYNTHESIZER", 236, 14, 340, 16, juce::Justification::centredLeft);
-    g.setColour(col::inkSoft); g.setFont(juce::FontOptions(11.f)); g.drawText(U("4 voces híbridas · VCF y overdrive analógicos · BBD · compresor óptico · canal de muestras troceables"), 236, 32, 560, 14, juce::Justification::centredLeft);
-    g.setColour(col::ink); g.setFont(juce::FontOptions(10.f, juce::Font::bold)); g.drawText("PRESET", 840, 8, 60, 12, juce::Justification::centredLeft);
+    g.setColour(col::inkSoft); g.setFont(juce::FontOptions(11.f)); g.drawText(U("4 voces híbridas · VCF y drive analógicos · BBD · compresor óptico · muestras troceables"), 236, 32, 450, 14, juce::Justification::centredLeft);
+    g.setColour(col::ink); g.setFont(juce::FontOptions(10.f, juce::Font::bold)); g.drawText("PRESET / MIS KITS", 700, 8, 160, 12, juce::Justification::centredLeft);
     g.drawText("RELOJ", 1300, 8, 60, 12, juce::Justification::centredLeft);
     // columnas de voz
     for (int t = 0; t < NT; ++t) { auto r = colRect(t);
@@ -558,7 +605,7 @@ void TruenoEditor::resized() {
     grMeter.setBounds(1090, 386, 200, 12); outMeter.setBounds(1362, 386, 210, 12); grooveBox.setBounds(1500, 288, 76, 24);
     display.setBounds(1060, 438, 220, 112); playB.setBounds(1420, 444, 76, 46); recB.setBounds(1500, 444, 76, 46); syncBox.setBounds(1300, 22, 110, 26); clkB.setBounds(1416, 20, 90, 30);
     // cabecera
-    presetBox.setBounds(840, 22, 300, 26); prevB.setBounds(1146, 20, 34, 30); nextB.setBounds(1182, 20, 34, 30);
+    presetBox.setBounds(700, 22, 262, 26); prevB.setBounds(966, 20, 32, 30); nextB.setBounds(1000, 20, 32, 30); saveB.setBounds(1038, 20, 82, 30); keepB.setBounds(1124, 20, 150, 30);
     // muestras
     loadB.setBounds(28, 596, 78, 28); rndB.setBounds(110, 596, 70, 28); noneB.setBounds(184, 596, 70, 28); lofiB.setBounds(258, 596, 66, 28);
     for (int j = 0; j < 5; ++j) sliceB[j]->setBounds(28 + j * 60, 630, 56, 28);

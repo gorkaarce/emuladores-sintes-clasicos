@@ -48,6 +48,7 @@ Instrumento (pista de instrumento). Cada voz: conmutadores **ALGO**, **MODE** y 
 - Por pista: longitud (1-64), velocidad (/4 … x4), dirección (adelante, atrás, ping-pong, azar), shuffle y **EUCLÍDEO** (pulsos y rotación). GROOVE A/B/C/RND varía la dinámica.
 - **Canal 5 (MUESTRA)**: arrastra un sonido, CARGAR o AZAR (de tu Biblioteca). Trocea con 4/8/16/32 o **AUTO** (por golpes); doble clic en la onda añade un corte, arrastra los cortes, clic derecho los quita, clic escucha un trozo. ALGO: trozo fijo (PARAM 2 o lock por paso: con LOCK puesto, clic en un trozo lo asigna al paso), trozo = paso, o al azar. MODE: adelante, atrás, bucle. **12 BIT** = muestreador clásico.
 - **GRABAR**: muestrea 1, 2 o 4 compases de la **salida** (remuestreo) o de la **entrada** y los trocea en pasos al momento. Si está en PLAY empieza en el siguiente compás. Se guardan en `Documentos\Emuladores\Trueno\Grabaciones`.
+- **Mis kits**: GUARDAR guarda el kit entero (sonidos de las 5 voces, patrón, locks, tempo y la muestra del canal 5 con sus cortes) en `Documentos\Emuladores\Trueno\Kits`. La muestra se copia a `Kits\Muestras`, así que el kit no se rompe aunque muevas o borres el original. Tus kits salen en la lista de presets, bajo MIS KITS. Con **MANTENER PATRÓN** encendido, al cambiar de preset o kit solo cambian los sonidos y el patrón sigue sonando.
 - MIDI: notas 36-40 tocan las voces, 48 en adelante los trozos del canal 5. TAP o teclas 1-5 tocan; con REC y PLAY se graba en el patrón.
 
 Uso personal. Hecho con JUCE.

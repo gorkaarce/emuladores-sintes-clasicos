@@ -51,6 +51,12 @@ public:
     void cancelRecording() { engine.recCancel = true; engine.recRequest = false; }
     juce::File libraryDir() const;
     juce::File recordDir() const;
+    // kits propios: sonidos + patrón + muestra con sus cortes, en Documentos\Emuladores\Trueno\Kits
+    juce::File kitsDir() const;
+    juce::Array<juce::File> userKits() const;
+    bool saveUserKit(const juce::String& name);
+    bool loadUserKit(const juce::File& f);
+    juce::String userKitName; bool keepPattern = false;
     std::shared_ptr<trn::SampleData> sample() const { return cur; }
 
     juce::AudioProcessorValueTreeState apvts;
@@ -67,6 +73,8 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void timerCallback() override;
     void sortSlices(std::vector<int>& v);
+    juce::ValueTree makeState();
+    void applyKit(const juce::ValueTree& k, bool pattern, bool sound, const juce::File& base);
     void setSlices(std::vector<int> v);
     std::vector<std::unique_ptr<trn::KitData>> undoStack;
     std::shared_ptr<trn::SampleData> cur, prev, prev2;

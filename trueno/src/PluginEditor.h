@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 class TruenoEditor;
+#define U8(s) juce::String::fromUTF8(s)
 
 namespace tui {
 
@@ -76,6 +77,8 @@ public:
 private:
     void timerCallback() override;
     void layoutVoices();
+    void rebuildPresetList(); int currentItem() const; void loadItem(int id); void stepItem(int d); void askSave();
+    juce::Array<juce::File> kitFiles; juce::TextButton saveB { "GUARDAR" }, keepB { U8("MANTENER PATRÓN") };
     tui::Look look;
     tui::Canvas content; juce::Image bg; void drawPanel(juce::Graphics&);
     juce::OwnedArray<tui::Knob> knobs; juce::OwnedArray<tui::Switch3> switches;
