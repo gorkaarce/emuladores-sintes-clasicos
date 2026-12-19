@@ -6,6 +6,7 @@ Sintetizadores en versión nativa para Windows: **VST3**, **CLAP** y aplicación
 - **Acida BL-1**: bajo ácido de una voz con secuenciador de 16 pasos, distorsión y delay.
 - **Cristal FM-6**: sintetizador FM de 6 operadores y 32 algoritmos (estilo DX7) con secuenciador de melodías, coro, delay y reverb.
 - **Cinta TL-4**: máquina de 4 bucles de cinta con pedalera: eco de cinta (modelos Space Echo RE-201, Echoplex EP-3, Echorec y Revox/Frippertronics), coro, reverb de muelle, nube granular con congelación y reverb.
+- **Trueno TD-4**: caja de ritmos y drones de 4 voces híbridas inspirada en el Pērkons HD-01 (3 algoritmos × 3 modos por voz, VCF LP/BP/HP y overdrive por voz, BBD, compresor óptico, LFO), con secuenciador euclídeo y un quinto canal de muestras que se trocean al vuelo.
 - **Perkusio-16**: caja de ritmos de 16 pistas con 13 motores de síntesis, locks por paso, generador por estilos y kits clásicos (estilo 808, 909, 707, 606 y CR-78).
 
 ## Descargar
@@ -39,5 +40,14 @@ Es un **efecto**: ponlo en una pista de audio (o detrás del Lirio-8) y suena ta
 - **MOD** (en cada canal) cambia las perillas a: LFO que mueve el **inicio** y el **final** del bucle (profundidad +/−: si van en sentido contrario el bucle respira, si van igual se desplaza; formas seno, triángulo, rampa, cuadrada, azar y deriva) y los controles de **GRANO**.
 - **GRANO** convierte el canal en granular: lanza granos dentro de la zona del bucle. **Avance** es la velocidad a la que recorre el sonido (0 = congelado, negativo = hacia atrás), **Velocidad** cambia el tono de los granos, y Grano, Densidad y Dispersión su tamaño, cantidad y desorden.
 - Eco: el modelo fija los cabezales y el rango de tiempo; con Intensidad alta autooscila.
+
+## Trueno TD-4
+Instrumento (pista de instrumento). Cada voz: conmutadores **ALGO**, **MODE** y **VCF**, y 8 mandos: TUNE, DECAY, PARAM 1-2 (cambian según el algoritmo, la pantallita los nombra), CUTOFF, DRIVE, FX SEND y LEVEL. **DECAY al máximo = drone**: la voz suena sin parar aunque el secuenciador esté parado.
+- Voz 1 (bombo): Fold, Wavetable, Simple · Voz 2: Fold, Wavetable, Complex (FM) · Voz 3: Resonant, Slap, Karplus · Voz 4: Noise, Acoustic Hats, Noise/Tone.
+- **Secuenciador**: clic = paso, Mayús+clic = acento, arrastra para pintar. Elige una función y haz clic en pasos: **RATCHET** (x2-x5), **PROB** (90/50/25/10 %), **ODDS 1** (1 de cada 2, 3, 4, 8 vueltas), **ODDS 2** (2/3, 3/4, 4/5, 7/8). **LOCK** o clic derecho en un paso: los mandos de esa voz guardan valores solo en ese paso (doble clic en el mando quita el lock).
+- Por pista: longitud (1-64), velocidad (/4 … x4), dirección (adelante, atrás, ping-pong, azar), shuffle y **EUCLÍDEO** (pulsos y rotación). GROOVE A/B/C/RND varía la dinámica.
+- **Canal 5 (MUESTRA)**: arrastra un sonido, CARGAR o AZAR (de tu Biblioteca). Trocea con 4/8/16/32 o **AUTO** (por golpes); doble clic en la onda añade un corte, arrastra los cortes, clic derecho los quita, clic escucha un trozo. ALGO: trozo fijo (PARAM 2 o lock por paso: con LOCK puesto, clic en un trozo lo asigna al paso), trozo = paso, o al azar. MODE: adelante, atrás, bucle. **12 BIT** = muestreador clásico.
+- **GRABAR**: muestrea 1, 2 o 4 compases de la **salida** (remuestreo) o de la **entrada** y los trocea en pasos al momento. Si está en PLAY empieza en el siguiente compás. Se guardan en `Documentos\Emuladores\Trueno\Grabaciones`.
+- MIDI: notas 36-40 tocan las voces, 48 en adelante los trozos del canal 5. TAP o teclas 1-5 tocan; con REC y PLAY se graba en el patrón.
 
 Uso personal. Hecho con JUCE.
