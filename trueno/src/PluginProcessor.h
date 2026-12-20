@@ -29,6 +29,8 @@ public:
     void snapshot();
     void undo();
     void generate(int style);
+    void generateTrack(int t, int style);
+    void randomVoice(int t);
     void mutate();
     void randomKit();
     void clearTrack(int t) { snapshot(); for (int s = 0; s < trn::MAXLEN; ++s) kit.clearStep(t, s); kit.eucOn[t] = false; }
@@ -56,6 +58,7 @@ public:
     juce::Array<juce::File> userKits() const;
     bool saveUserKit(const juce::String& name);
     bool loadUserKit(const juce::File& f);
+    bool renameUserKit(const juce::String& name);
     juce::String userKitName; bool keepPattern = false;
     std::shared_ptr<trn::SampleData> sample() const { return cur; }
 
@@ -73,6 +76,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void timerCallback() override;
     void sortSlices(std::vector<int>& v);
+    void genTrack(int t, int style);
     juce::ValueTree makeState();
     void applyKit(const juce::ValueTree& k, bool pattern, bool sound, const juce::File& base);
     void setSlices(std::vector<int> v);

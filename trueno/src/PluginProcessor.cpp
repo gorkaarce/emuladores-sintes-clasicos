@@ -254,33 +254,53 @@ void TruenoProcessor::loadPreset(int i) {
     ++version;
 }
 
-// generador de patrones: 0 techno, 1 roto / IDM, 2 euclídeo, 3 ambiente, 4 troceado
-void TruenoProcessor::generate(int style) {
-    snapshot(); auto& r = rnd;
-    auto clr = [&](int t, int L) { kit.len[t] = L; for (int s = 0; s < MAXLEN; ++s) kit.clearStep(t, s); kit.eucOn[t] = false; kit.speed[t] = 4; kit.dir[t] = 0; };
-    if (style == 0) {
-        clr(0, 16); for (int s = 0; s < 16; s += 4) kit.st[0][s] = s == 0 ? 2 : 1; if (r.nextFloat() < .4f) kit.st[0][14] = 1;
-        clr(1, 16); for (int s = 0; s < 16; ++s) if (r.nextFloat() < .16f && s % 4) kit.st[1][s] = 1;
-        clr(2, 16); kit.st[2][4] = 2; kit.st[2][12] = 2; if (r.nextBool()) kit.st[2][15] = 1;
-        clr(3, 16); for (int s = 0; s < 16; ++s) { if (s % 2 == 0) kit.st[3][s] = s % 4 == 2 ? 2 : 1; else if (r.nextFloat() < .3f) { kit.st[3][s] = 1; if (r.nextFloat() < .3f) kit.rat[3][s] = 2; } }
-        clr(4, 16); for (int s = 0; s < 16; ++s) if (r.nextFloat() < .2f) { kit.st[4][s] = 1; kit.lk[4][s][P2] = r.nextFloat(); }
-    } else if (style == 1) {
+// generador de patrones por pista: 0 techno, 1 dub techno, 2 roto / IDM, 3 euclídeo, 4 ambiente, 5 troceado (canal 5)
+void TruenoProcessor::genTrack(int t, int style) {
+    auto& r = rnd;
+    auto clr = [&](int L) { kit.len[t] = L; for (int s = 0; s < MAXLEN; ++s) kit.clearStep(t, s); kit.eucOn[t] = false; kit.speed[t] = 4; kit.dir[t] = 0; };
+    auto on = [&](int s, int v = 1) { kit.st[t][s] = (uint8_t) v; };
+    auto ch = [&](float p) { return r.nextFloat() < p; };
+    if (style == 0) { // techno
+        clr(16);
+        if (t == 0) { for (int s = 0; s < 16; s += 4) on(s, s == 0 ? 2 : 1); if (ch(.35f)) on(14); if (ch(.2f)) { on(11); kit.cond[t][11] = 2; } }
+        else if (t == 1) { for (int s = 0; s < 16; ++s) if (s % 4 && ch(.18f)) { on(s); if (ch(.25f)) kit.lk[t][s][TUNE] = .3f + r.nextFloat() * .4f; } }
+        else if (t == 2) { on(4, 2); on(12, 2); if (ch(.4f)) on(15); if (ch(.25f)) { on(7); kit.cond[t][7] = 3; } }
+        else if (t == 3) { for (int s = 0; s < 16; ++s) { if (s % 4 == 2) on(s, 2); else if (s % 2 == 0 && ch(.5f)) on(s); else if (ch(.25f)) { on(s); if (ch(.3f)) kit.rat[t][s] = 2; } } }
+        else { for (int s = 0; s < 16; ++s) if (ch(.2f)) { on(s); kit.lk[t][s][P2] = r.nextFloat(); } }
+    } else if (style == 1) { // dub techno: bombo recto y suave, stabs a contratiempo, aros y charles con swing
+        clr(16);
+        if (t == 0) { for (int s = 0; s < 16; s += 4) on(s); if (ch(.25f)) { on(15); kit.cond[t][15] = 2; } }
+        else if (t == 1) { const int cand[] = { 2, 3, 6, 10, 11, 14 }; on(cand[r.nextInt(3)], 2); if (ch(.7f)) on(cand[3 + r.nextInt(3)]);
+                           for (int s = 0; s < 16; ++s) if (kit.st[t][s] && ch(.3f)) kit.cond[t][s] = (uint8_t) (ch(.5f) ? 2 : 9 + r.nextInt(4)); }
+        else if (t == 2) { on(4); on(12); for (int s : { 7, 10, 15 }) if (ch(.3f)) { on(s); kit.cond[t][s] = 3; } }
+        else if (t == 3) { for (int s = 2; s < 16; s += 4) on(s, 2); for (int s = 0; s < 16; ++s) if (s % 2 == 1 && ch(.3f)) { on(s); kit.cond[t][s] = 2; } kit.shuf[t] = 5 + r.nextInt(4); }
+        else { for (int s = 0; s < 16; ++s) if (ch(.1f)) { on(s); kit.cond[t][s] = 2; kit.lk[t][s][P2] = r.nextFloat(); } }
+    } else if (style == 2) { // roto / IDM
         static const int LS[] = { 16, 15, 14, 13, 12, 11, 9, 7, 10 };
-        for (int t = 0; t < NT; ++t) { clr(t, LS[r.nextInt(9)]); const float dens = t == 3 ? .55f : (t == 0 ? .3f : .22f);
-            for (int s = 0; s < kit.len[t]; ++s) if (r.nextFloat() < dens) { kit.st[t][s] = r.nextFloat() < .25f ? 2 : 1;
-                const float x = r.nextFloat(); if (x < .15f) kit.rat[t][s] = (uint8_t) (2 + r.nextInt(4)); else if (x < .3f) kit.cond[t][s] = (uint8_t) (1 + r.nextInt(12));
-                if (r.nextFloat() < .2f) kit.lk[t][s][r.nextBool() ? TUNE : CUT] = r.nextFloat(); if (t == 4) kit.lk[4][s][P2] = r.nextFloat(); }
-            if (r.nextFloat() < .2f) kit.speed[t] = r.nextBool() ? 6 : 3; }
-        kit.st[0][0] = 2;
-    } else if (style == 2) {
-        for (int t = 0; t < NT; ++t) { const int n = 5 + r.nextInt(12); clr(t, n); kit.eucK[t] = 1 + r.nextInt(juce::jmax(1, n * 2 / 3)); kit.eucRot[t] = r.nextInt(n); kit.eucOn[t] = true; kit.applyEuclid(t); }
-    } else if (style == 3) {
-        for (int t = 0; t < NT; ++t) { clr(t, 16 + 16 * r.nextInt(3)); for (int s = 0; s < kit.len[t]; ++s) if (r.nextFloat() < .07f) { kit.st[t][s] = 1; kit.cond[t][s] = (uint8_t) (r.nextBool() ? 2 : 5 + r.nextInt(4)); } }
-    } else {
-        clr(4, 16); for (int s = 0; s < 16; ++s) { kit.st[4][s] = r.nextFloat() < .85f ? 1 : 0; kit.lk[4][s][P2] = (float) r.nextInt(16) / 16.f + .01f; if (r.nextFloat() < .12f) kit.rat[4][s] = 2; }
-        kit.st[4][0] = 2; kit.lk[4][0][P2] = .01f; setParam(sid(4, "algo"), 0);
+        clr(LS[r.nextInt(9)]); const float dens = t == 3 ? .55f : (t == 0 ? .3f : .22f);
+        for (int s = 0; s < kit.len[t]; ++s) if (ch(dens)) { on(s, ch(.25f) ? 2 : 1);
+            const float x = r.nextFloat(); if (x < .15f) kit.rat[t][s] = (uint8_t) (2 + r.nextInt(4)); else if (x < .3f) kit.cond[t][s] = (uint8_t) (1 + r.nextInt(12));
+            if (ch(.2f)) kit.lk[t][s][r.nextBool() ? TUNE : CUT] = r.nextFloat(); if (t == 4) kit.lk[t][s][P2] = r.nextFloat(); }
+        if (ch(.2f)) kit.speed[t] = r.nextBool() ? 6 : 3;
+        if (t == 0) on(0, 2);
+    } else if (style == 3) { // euclídeo
+        const int n = 5 + r.nextInt(12); clr(n); kit.eucK[t] = 1 + r.nextInt(juce::jmax(1, n * 2 / 3)); kit.eucRot[t] = r.nextInt(n); kit.eucOn[t] = true; kit.applyEuclid(t);
+    } else if (style == 4) { // ambiente
+        clr(16 + 16 * r.nextInt(3)); for (int s = 0; s < kit.len[t]; ++s) if (ch(.07f)) { on(s); kit.cond[t][s] = (uint8_t) (r.nextBool() ? 2 : 5 + r.nextInt(4)); }
+    } else { // troceado: cada paso, un trozo distinto
+        clr(16); for (int s = 0; s < 16; ++s) { if (ch(.85f)) on(s); kit.lk[t][s][P2] = (float) r.nextInt(16) / 16.f + .01f; if (ch(.12f)) kit.rat[t][s] = 2; }
+        on(0, 2); kit.lk[t][0][P2] = .01f;
     }
+}
+
+void TruenoProcessor::generate(int style) {
+    snapshot();
+    if (style == 5) { genTrack(4, 5); setParam(sid(4, "algo"), 0); }
+    else for (int t = 0; t < NT; ++t) genTrack(t, style);
     ++version;
+}
+void TruenoProcessor::generateTrack(int t, int style) {
+    snapshot(); genTrack(t, style); if (style == 5 && t == 4) setParam(sid(4, "algo"), 0); ++version;
 }
 
 void TruenoProcessor::mutate() {
@@ -293,17 +313,21 @@ void TruenoProcessor::mutate() {
     ++version;
 }
 
-void TruenoProcessor::randomKit() {
+void TruenoProcessor::randomVoice(int t) {
     auto& r = rnd;
-    for (int t = 0; t < NV; ++t) {
-        setParam(sid(t, "algo"), (float) r.nextInt(3)); setParam(sid(t, "mode"), (float) r.nextInt(3)); setParam(sid(t, "vcf"), r.nextFloat() < .65f ? 0.f : (float) (1 + r.nextInt(2)));
-        const float base[4] = { .3f, .45f, .45f, .5f };
-        setParam(vid(t, TUNE), juce::jlimit(0.f, 1.f, base[t] + (r.nextFloat() - .5f) * .4f)); setParam(vid(t, DECAY), .2f + r.nextFloat() * .45f);
-        setParam(vid(t, P1), r.nextFloat()); setParam(vid(t, P2), r.nextFloat() * .8f);
-        const int vcf = (int) param(sid(t, "vcf")); setParam(vid(t, CUT), vcf == 0 ? .55f + r.nextFloat() * .45f : (vcf == 2 ? r.nextFloat() * .5f : .3f + r.nextFloat() * .5f));
-        setParam(vid(t, DRV), r.nextFloat() < .5f ? r.nextFloat() * .5f : 0.f); setParam(vid(t, SEND), r.nextFloat() < .4f ? r.nextFloat() * .5f : 0.f);
+    if (t == 4) { // canal de muestras
+        setParam(vid(t, TUNE), .5f + (r.nextBool() ? 0.f : (r.nextFloat() - .5f) * .5f)); setParam(vid(t, DECAY), .3f + r.nextFloat() * .7f);
+        setParam(vid(t, P1), r.nextFloat() < .7f ? 0.f : r.nextFloat() * .5f); setParam(sid(t, "mode"), (float) (r.nextFloat() < .6f ? 0 : 1 + r.nextInt(2)));
+        setParam(vid(t, CUT), .5f + r.nextFloat() * .5f); setParam(vid(t, DRV), r.nextFloat() < .5f ? r.nextFloat() * .4f : 0.f); return;
     }
+    setParam(sid(t, "algo"), (float) r.nextInt(3)); setParam(sid(t, "mode"), (float) r.nextInt(3)); setParam(sid(t, "vcf"), r.nextFloat() < .65f ? 0.f : (float) (1 + r.nextInt(2)));
+    const float base[4] = { .3f, .45f, .45f, .5f };
+    setParam(vid(t, TUNE), juce::jlimit(0.f, 1.f, base[t] + (r.nextFloat() - .5f) * .4f)); setParam(vid(t, DECAY), .2f + r.nextFloat() * .45f);
+    setParam(vid(t, P1), r.nextFloat()); setParam(vid(t, P2), r.nextFloat() * .8f);
+    const int vcf = (int) param(sid(t, "vcf")); setParam(vid(t, CUT), vcf == 0 ? .55f + r.nextFloat() * .45f : (vcf == 2 ? r.nextFloat() * .5f : .3f + r.nextFloat() * .5f));
+    setParam(vid(t, DRV), r.nextFloat() < .5f ? r.nextFloat() * .5f : 0.f); setParam(vid(t, SEND), r.nextFloat() < .4f ? r.nextFloat() * .5f : 0.f);
 }
+void TruenoProcessor::randomKit() { for (int t = 0; t < NV; ++t) randomVoice(t); }
 
 // ---------------- estado
 juce::ValueTree TruenoProcessor::makeState() {
@@ -393,6 +417,18 @@ bool TruenoProcessor::saveUserKit(const juce::String& rawName) {
     auto xml = st.createXml(); if (!xml) return false;
     if (!xml->writeTo(dir.getChildFile(name + ".trueno"))) { say(U("No he podido guardar el kit")); return false; }
     userKitName = name; say(U("Kit guardado: ") + name); ++version;
+    return true;
+}
+
+bool TruenoProcessor::renameUserKit(const juce::String& rawName) {
+    if (userKitName.isEmpty()) return false;
+    const auto name = juce::File::createLegalFileName(rawName.trim()); if (name.isEmpty() || name == userKitName) return false;
+    auto from = kitsDir().getChildFile(userKitName + ".trueno"), to = kitsDir().getChildFile(name + ".trueno");
+    if (!from.existsAsFile() || to.existsAsFile()) return false;
+    if (!from.moveFileTo(to)) { say(U("No he podido renombrar el kit")); return false; }
+    // el nombre también va dentro del archivo
+    if (auto xml = juce::XmlDocument::parse(to)) { xml->setAttribute("userKit", name); xml->writeTo(to); }
+    say(U("Kit renombrado: ") + userKitName + U(" → ") + name); userKitName = name; ++version;
     return true;
 }
 
