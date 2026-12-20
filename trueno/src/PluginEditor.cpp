@@ -375,6 +375,9 @@ TruenoEditor::TruenoEditor(TruenoProcessor& p) : AudioProcessorEditor(&p), proc(
     mutB.onClick = [this] { proc.mutate(); refreshAll(); };
     patRndB.onClick = [this] { proc.generateTrack(cur, genBox.getSelectedId() - 1); refreshAll(); };
     sndRndB.onClick = [this] { proc.randomVoice(cur); refreshAll(); };
+    lckRndB.onClick = [this] { proc.randomLocks(cur); refreshAll(); };
+    lckRndB.setTooltip(U("Locks al azar en esta pista: valores distintos de algunos mandos en parte de sus pasos (DESHACER lo quita)"));
+    content.addAndMakeVisible(lckRndB);
     patRndB.setTooltip(U("Patrón nuevo solo para esta pista, con el estilo elegido en GENERAR"));
     sndRndB.setTooltip(U("Sonido nuevo solo para esta voz (algoritmo, modo y mandos al azar)"));
     content.addAndMakeVisible(patRndB); content.addAndMakeVisible(sndRndB);
@@ -656,7 +659,7 @@ void TruenoEditor::resized() {
     spdDn.setBounds(x + 100, 779, 26, 22); spdUp.setBounds(x + 194, 779, 26, 22);
     dirB.setBounds(x + 100, 807, 120, 22);
     shDn.setBounds(x + 100, 835, 26, 22); shUp.setBounds(x + 194, 835, 26, 22);
-    eOnB.setBounds(x, 863, 112, 24); muteB.setBounds(x + 228, 751, 80, 50); patRndB.setBounds(x + 228, 807, 80, 50); sndRndB.setBounds(x + 228, 863, 80, 50);
+    eOnB.setBounds(x, 863, 112, 24); muteB.setBounds(x + 228, 751, 80, 40); patRndB.setBounds(x + 228, 795, 80, 40); sndRndB.setBounds(x + 228, 839, 80, 40); lckRndB.setBounds(x + 228, 883, 80, 40);
     ekDn.setBounds(x + 100, 891, 26, 22); ekUp.setBounds(x + 194, 891, 26, 22);
     erDn.setBounds(x + 100, 919, 26, 22); erUp.setBounds(x + 194, 919, 26, 22);
 }

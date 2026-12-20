@@ -31,6 +31,7 @@ public:
     void generate(int style);
     void generateTrack(int t, int style);
     void randomVoice(int t);
+    void randomLocks(int t);
     void mutate();
     void randomKit();
     void clearTrack(int t) { snapshot(); for (int s = 0; s < trn::MAXLEN; ++s) kit.clearStep(t, s); kit.eucOn[t] = false; }

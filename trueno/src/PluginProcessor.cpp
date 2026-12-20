@@ -327,6 +327,28 @@ void TruenoProcessor::randomVoice(int t) {
     const int vcf = (int) param(sid(t, "vcf")); setParam(vid(t, CUT), vcf == 0 ? .55f + r.nextFloat() * .45f : (vcf == 2 ? r.nextFloat() * .5f : .3f + r.nextFloat() * .5f));
     setParam(vid(t, DRV), r.nextFloat() < .5f ? r.nextFloat() * .5f : 0.f); setParam(vid(t, SEND), r.nextFloat() < .4f ? r.nextFloat() * .5f : 0.f);
 }
+// locks al azar en una pista: elige 1-3 mandos y les da valores cerca del actual en parte de los pasos que suenan
+void TruenoProcessor::randomLocks(int t) {
+    snapshot(); auto& r = rnd;
+    const int L = kit.len[t];
+    std::vector<int> act; for (int s = 0; s < L; ++s) if (kit.st[t][s]) act.push_back(s);
+    if (act.empty()) { say(U("Esta pista no tiene pasos: crea un patrón primero")); return; }
+    std::vector<int> ks;
+    if (t == 4) { ks.push_back(P2); if (r.nextBool()) ks.push_back(TUNE); if (r.nextFloat() < .4f) ks.push_back(DECAY); }   // muestras: sobre todo el trozo
+    else { int pool[] = { TUNE, DECAY, P1, P2, CUT, DRV, SEND }; const int n = 1 + r.nextInt(3);
+        for (int i = 0; i < 7; ++i) std::swap(pool[i], pool[r.nextInt(7)]); for (int i = 0; i < n; ++i) ks.push_back(pool[i]); }
+    const float range[NK] = { .18f, .3f, .5f, .5f, .35f, .45f, .6f, .2f };
+    int made = 0;
+    for (int s : act) { if (r.nextFloat() > .45f) continue;
+        for (int k : ks) { const float base = param(vid(t, k));
+            const float v = k == P2 && t == 4 ? r.nextFloat() : cl01(base + (r.nextFloat() * 2.f - 1.f) * range[k]);
+            kit.lk[t][s][k] = v; } ++made; }
+    if (made == 0) { const int s = act[(size_t) r.nextInt((int) act.size())]; for (int k : ks) kit.lk[t][s][k] = cl01(param(vid(t, k)) + (r.nextFloat() * 2.f - 1.f) * range[k]); made = 1; }
+    static const char* NAME[NK] = { "tune", "decay", "param 1", "param 2", "cutoff", "drive", "fx send", "level" };
+    juce::String w; for (size_t i = 0; i < ks.size(); ++i) w << (i ? ", " : "") << NAME[ks[i]];
+    say(U("Locks en ") + juce::String(made) + U(" pasos: ") + w); ++version;
+}
+
 void TruenoProcessor::randomKit() { for (int t = 0; t < NV; ++t) randomVoice(t); }
 
 // ---------------- estado

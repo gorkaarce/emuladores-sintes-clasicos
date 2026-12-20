@@ -79,7 +79,7 @@ private:
     void layoutVoices();
     void rebuildPresetList(); int currentItem() const; void loadItem(int id); void stepItem(int d); void askSave(bool asCopy); void quickSave(); void askRename();
     void askName(const juce::String& title, const juce::String& msg, const juce::String& def, const juce::String& okText, std::function<void(juce::String)> done);
-    juce::Array<juce::File> kitFiles; juce::TextButton saveB { "GUARDAR" }, saveAsB { "GUARDAR COMO" }, renameB { "RENOMBRAR" }, keepB { U8("MANT. PATRÓN") }, patRndB { U8("PATRÓN AZAR") }, sndRndB { U8("SONIDO AZAR") };
+    juce::Array<juce::File> kitFiles; juce::TextButton saveB { "GUARDAR" }, saveAsB { "GUARDAR COMO" }, renameB { "RENOMBRAR" }, keepB { U8("MANT. PATRÓN") }, patRndB { U8("PATRÓN AZAR") }, sndRndB { U8("SONIDO AZAR") }, lckRndB { U8("LOCKS AZAR") };
     tui::Look look;
     tui::Canvas content; juce::Image bg; void drawPanel(juce::Graphics&);
     juce::OwnedArray<tui::Knob> knobs; juce::OwnedArray<tui::Switch3> switches;
