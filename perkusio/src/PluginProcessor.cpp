@@ -29,7 +29,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout PerkProcessor::layout() {
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "run", 1 }, "Play", false));
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "keepKit", 1 }, "Mantener kit", false));
     for (int t = 0; t < NT; ++t) l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "mute" + juce::String(t + 1), 1 }, "Mute pista " + juce::String(t + 1), false));
-    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "pcMode", 1 }, "Program Change", juce::StringArray { juce::String::fromUTF8("Solo patrón"), "Preset completo" }, 0));
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "pcMode", 1 }, "Program Change", juce::StringArray { juce::String::fromUTF8("Patrón de mis kits"), juce::String::fromUTF8("Patrón de presets"), "Preset completo" }, 0));
     return l;
 }
 
@@ -64,9 +64,9 @@ void PerkProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer
     if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) { playing = pos->getIsPlaying(); if (auto p = pos->getPpqPosition()) ppq = *p; if (auto b = pos->getBpm()) bpm = *b; }
     // cambio de programa por MIDI
     for (int t = 0; t < NT; ++t) { const bool b = pMute[t]->load() > .5f; if (b != lastMute[t].load()) { lastMute[t] = b; kit.mute[t] = b; } }
-    const bool pcPattern = param("pcMode") < .5f;
+    const int pcMode = juce::roundToInt(param("pcMode"));
     for (const auto ev : midi) { const auto m = ev.getMessage(); if (m.isProgramChange()) { const int pr = m.getProgramChangeNumber();
-        juce::MessageManager::callAsync([this, pr, pcPattern] { if (pr >= NUM_PRESETS) return; if (pcPattern) queuePresetPattern(pr); else loadPreset(pr); }); } }
+        juce::MessageManager::callAsync([this, pr, pcMode] { if (pcMode == 0) queueUserPattern(pr); else if (pr < NUM_PRESETS) { if (pcMode == 1) queuePresetPattern(pr); else loadPreset(pr); } }); } }
     buf.clear();
     engine.process(buf, midi, P, playing, ppq, bpm);
     midi.clear();
@@ -77,7 +77,7 @@ void PerkProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer
 // ---------- presets y kits
 void PerkProcessor::loadPreset(int i) {
     if (i < 0 || i >= NUM_PRESETS) return;
-    snapshot(); currentPreset = i; const auto& pr = PRESETS[i];
+    snapshot(); currentPreset = i; userKitName.clear(); const auto& pr = PRESETS[i];
     const bool keep = param("keepKit") > .5f;
     for (int t = 0; t < NT; ++t) {
         if (!keep) { kit.mach[t] = pr.mach[t]; kit.shape[t] = pr.shape[t]; for (int p = 0; p < NP; ++p) kit.P[t][p] = pr.P[t][p]; names[t] = DEF_NAME[t]; }
@@ -214,7 +214,8 @@ void PerkProcessor::randSound(int t, float str) {
 }
 
 // ---------- estado
-void PerkProcessor::getStateInformation(juce::MemoryBlock& d) {
+// ---------- estado y MIS KITS
+juce::ValueTree PerkProcessor::makeState() {
     auto st = apvts.copyState(); juce::ValueTree k("KIT");
     for (int t = 0; t < NT; ++t) {
         juce::ValueTree tr("T"); tr.setProperty("m", kit.mach[t].load(), nullptr); tr.setProperty("sh", kit.shape[t].load(), nullptr);
@@ -225,20 +226,86 @@ void PerkProcessor::getStateInformation(juce::MemoryBlock& d) {
         tr.setProperty("P", p, nullptr); tr.setProperty("st", s, nullptr); tr.setProperty("lk", l, nullptr); k.appendChild(tr, nullptr);
     }
     st.removeChild(st.getChildWithName("KIT"), nullptr); st.appendChild(k, nullptr); st.setProperty("preset", currentPreset, nullptr);
-    if (auto x = st.createXml()) copyXmlToBinary(*x, d);
+    st.setProperty("userKit", userKitName, nullptr);
+    return st;
 }
+// pattern: pasos, longitudes, locks y mutes · sound: máquinas, formas, mandos y nombres
+static void readKitTree(Kit& kit, juce::String* names, const juce::ValueTree& k, bool pattern, bool sound) {
+    if (!k.isValid()) return;
+    for (int t = 0; t < juce::jmin(NT, k.getNumChildren()); ++t) {
+        const auto tr = k.getChild(t);
+        if (sound) { kit.mach[t] = juce::jlimit(0, NUM_MACH - 1, (int) tr.getProperty("m")); kit.shape[t] = (int) tr.getProperty("sh");
+            if (names != nullptr) names[t] = tr.getProperty("name", DEF_NAME[t]).toString();
+            auto P = juce::StringArray::fromTokens(tr.getProperty("P").toString(), ",", ""); for (int i = 0; i < juce::jmin(NP, P.size()); ++i) kit.P[t][i] = P[i].getFloatValue(); }
+        if (pattern) { kit.len[t] = juce::jlimit(1, MAXLEN, (int) tr.getProperty("len", 16)); kit.mute[t] = (bool) tr.getProperty("mute");
+            const auto s = tr.getProperty("st").toString(); for (int i = 0; i < MAXLEN; ++i) { kit.st[t][i] = i < s.length() ? (uint8_t) juce::jlimit(0, 2, (int) s[i] - (int) '0') : 0; kit.clearLocks(t, i); }
+            for (auto& e : juce::StringArray::fromTokens(tr.getProperty("lk").toString(), ";", "")) { auto f = juce::StringArray::fromTokens(e, ":", "");
+                if (f.size() == 3) { const int i = f[0].getIntValue(), q = f[1].getIntValue(); if (i >= 0 && i < MAXLEN && q >= 0 && q < NP) kit.lk[t][i][q] = f[2].getFloatValue(); } } }
+    }
+}
+void PerkProcessor::getStateInformation(juce::MemoryBlock& d) { if (auto x = makeState().createXml()) copyXmlToBinary(*x, d); }
 void PerkProcessor::setStateInformation(const void* data, int size) {
     auto x = getXmlFromBinary(data, size); if (!x) return; auto st = juce::ValueTree::fromXml(*x); if (!st.isValid()) return;
-    const auto k = st.getChildWithName("KIT");
-    if (k.isValid()) for (int t = 0; t < juce::jmin(NT, k.getNumChildren()); ++t) {
-        const auto tr = k.getChild(t); kit.mach[t] = juce::jlimit(0, NUM_MACH - 1, (int) tr.getProperty("m")); kit.shape[t] = (int) tr.getProperty("sh");
-        kit.len[t] = juce::jlimit(1, MAXLEN, (int) tr.getProperty("len", 16)); kit.mute[t] = (bool) tr.getProperty("mute"); names[t] = tr.getProperty("name", DEF_NAME[t]).toString();
-        auto P = juce::StringArray::fromTokens(tr.getProperty("P").toString(), ",", ""); for (int i = 0; i < juce::jmin(NP, P.size()); ++i) kit.P[t][i] = P[i].getFloatValue();
-        const auto s = tr.getProperty("st").toString(); for (int i = 0; i < MAXLEN; ++i) { kit.st[t][i] = i < s.length() ? (uint8_t) juce::jlimit(0, 2, (int) s[i] - (int) '0') : 0; kit.clearLocks(t, i); }
-        for (auto& e : juce::StringArray::fromTokens(tr.getProperty("lk").toString(), ";", "")) { auto f = juce::StringArray::fromTokens(e, ":", "");
-            if (f.size() == 3) { const int i = f[0].getIntValue(), q = f[1].getIntValue(); if (i >= 0 && i < MAXLEN && q >= 0 && q < NP) kit.lk[t][i][q] = f[2].getFloatValue(); } }
-    }
-    currentPreset = st.getProperty("preset", 0); apvts.replaceState(st); engine.patChanged = true; presetChanged = true;
+    readKitTree(kit, names, st.getChildWithName("KIT"), true, true);
+    currentPreset = st.getProperty("preset", 0); userKitName = st.getProperty("userKit", "").toString();
+    apvts.replaceState(st); engine.patChanged = true; presetChanged = true;
+}
+
+juce::File PerkProcessor::kitsDir() const {
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Emuladores").getChildFile("Perkusio").getChildFile("Kits");
+}
+juce::Array<juce::File> PerkProcessor::userKits() const {
+    auto a = kitsDir().findChildFiles(juce::File::findFiles, false, "*.perkusio");
+    struct Cmp { int compareElements(const juce::File& x, const juce::File& y) const { return x.getFileNameWithoutExtension().compareNatural(y.getFileNameWithoutExtension()); } } cmp;
+    a.sort(cmp); return a;
+}
+bool PerkProcessor::saveUserKit(const juce::String& rawName) {
+    const auto name = juce::File::createLegalFileName(rawName.trim()); if (name.isEmpty()) return false;
+    auto dir = kitsDir(); if (!dir.createDirectory()) { status = juce::String::fromUTF8("No puedo crear la carpeta de kits"); return false; }
+    auto st = makeState(); st.setProperty("userKit", name, nullptr); st.setProperty("perkusio", 1, nullptr);
+    auto xml = st.createXml(); if (!xml || !xml->writeTo(dir.getChildFile(name + ".perkusio"))) { status = juce::String::fromUTF8("No he podido guardar el kit"); return false; }
+    userKitName = name; status = juce::String::fromUTF8("Kit guardado: ") + name; presetChanged = true;
+    return true;
+}
+bool PerkProcessor::renameUserKit(const juce::String& rawName) {
+    if (userKitName.isEmpty()) return false;
+    const auto name = juce::File::createLegalFileName(rawName.trim()); if (name.isEmpty() || name == userKitName) return false;
+    auto from = kitsDir().getChildFile(userKitName + ".perkusio"), to = kitsDir().getChildFile(name + ".perkusio");
+    if (!from.existsAsFile() || to.existsAsFile()) return false;
+    if (!from.moveFileTo(to)) { status = juce::String::fromUTF8("No he podido renombrar el kit"); return false; }
+    if (auto xml = juce::XmlDocument::parse(to)) { xml->setAttribute("userKit", name); xml->writeTo(to); }
+    status = juce::String::fromUTF8("Kit renombrado: ") + userKitName + juce::String::fromUTF8(" → ") + name; userKitName = name; presetChanged = true;
+    return true;
+}
+// Con "Mantener kit" encendido se carga solo el patrón (y su tempo, swing y ajustes de ritmo); el sonido sigue.
+bool PerkProcessor::loadUserKit(const juce::File& f) {
+    auto xml = juce::XmlDocument::parse(f); if (!xml) return false;
+    auto st = juce::ValueTree::fromXml(*xml); if (!st.isValid()) return false;
+    snapshot(); const bool snd = param("keepKit") < .5f;
+    static const juce::StringArray soundIds { "comp", "vol", "mas0", "mas1", "mas2", "mas3", "mas4", "mas5", "mas6", "mas7" };
+    for (int i = 0; i < st.getNumChildren(); ++i) { auto c = st.getChild(i); if (!c.hasProperty("id")) continue;
+        const auto id = c.getProperty("id").toString();
+        if (id == "run" || id == "sync" || id == "midiBase" || id == "clockOut" || id == "keepKit" || id == "pcMode") continue;
+        if (!snd && soundIds.contains(id)) continue;
+        if (auto* p = apvts.getParameter(id)) { p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1((float) c.getProperty("value"))); p->endChangeGesture(); } }
+    readKitTree(kit, names, st.getChildWithName("KIT"), true, snd);
+    if (snd) currentKit = -1;
+    userKitName = f.getFileNameWithoutExtension(); engine.patChanged = true; presetChanged = true;
+    status = juce::String::fromUTF8("Kit: ") + userKitName + (snd ? juce::String() : juce::String::fromUTF8(" (sonido mantenido)"));
+    return true;
+}
+// Program Change n → patrón del kit n de MIS KITS (el primero es 0). Entra al empezar el compás; sonido, tempo y mutes siguen.
+bool PerkProcessor::queueUserPattern(int n) {
+    const auto kits = userKits();
+    if (n < 0 || n >= kits.size()) { status = juce::String::fromUTF8("Program Change ") + juce::String(n) + juce::String::fromUTF8(": no hay kit ") + juce::String(n + 1) + juce::String::fromUTF8(" en MIS KITS"); presetChanged = true; return false; }
+    auto xml = juce::XmlDocument::parse(kits[n]); if (!xml) return false;
+    auto st = juce::ValueTree::fromXml(*xml); auto k = st.getChildWithName("KIT"); if (!k.isValid()) return false;
+    auto tmp = std::make_unique<Kit>(); readKitTree(*tmp, nullptr, k, true, false);
+    auto d = std::make_unique<KitData>(); d->from(*tmp);
+    snapshot(); queuedName = kits[n].getFileNameWithoutExtension();
+    engine.nextPat.push(*d);
+    status = juce::String::fromUTF8("Siguiente patrón: ") + queuedName; presetChanged = true;
+    return true;
 }
 
 juce::AudioProcessorEditor* PerkProcessor::createEditor() { return new PerkEditor(*this); }

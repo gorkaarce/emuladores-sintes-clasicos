@@ -208,10 +208,14 @@ PerkEditor::PerkEditor(PerkProcessor& p) : AudioProcessorEditor(p), proc(p) {
         e->s.setDoubleClickReturnValue(false, 0);
     }
     // combos
-    presetBox.addItemList([&] { juce::StringArray a; for (int i = 0; i < proc.getNumPrograms(); ++i) a.add(proc.getProgramName(i)); return a; }(), 1);
-    presetBox.onChange = [this] { const int i = presetBox.getSelectedItemIndex(); if (i >= 0 && i != proc.currentPreset) { proc.loadPreset(i); refreshAll(); } };
-    prevB.onClick = [this] { const int n = proc.getNumPrograms(); proc.loadPreset((proc.currentPreset + n - 1) % n); refreshAll(); };
-    nextB.onClick = [this] { proc.loadPreset((proc.currentPreset + 1) % proc.getNumPrograms()); refreshAll(); };
+    rebuildPresetList();
+    presetBox.onChange = [this] { const int id = presetBox.getSelectedId(); if (id > 0 && id != currentItem()) loadItem(id); };
+    prevB.onClick = [this] { stepItem(-1); };
+    nextB.onClick = [this] { stepItem(1); };
+    saveB.onClick = [this] { quickSave(); }; saveAsB.onClick = [this] { askSave(true); }; renameB.onClick = [this] { askRename(); };
+    saveB.setTooltip(juce::String::fromUTF8("Guarda el kit cargado de MIS KITS (si es nuevo, pide nombre)"));
+    saveAsB.setTooltip(juce::String::fromUTF8("Guarda una copia con otro nombre"));
+    renameB.setTooltip(juce::String::fromUTF8("Cambia el nombre del kit cargado"));
     kitBox.addItemList(PerkProcessor::kitNames(), 1); kitBox.setTextWhenNothingSelected("KIT: elige uno");
     kitBox.onChange = [this] { const int i = kitBox.getSelectedItemIndex(); if (i >= 0 && i != proc.currentKit) { proc.loadKit(i); refreshAll(); } };
     for (int m = 0; m < NUM_MACH; ++m) machBox.addItem(juce::String::fromUTF8(MACH_NAME[m]), m + 1);
@@ -246,7 +250,7 @@ PerkEditor::PerkEditor(PerkProcessor& p) : AudioProcessorEditor(p), proc(p) {
     }
     pageB[0]->setToggleState(true, juce::dontSendNotification);
     lenLbl.setJustificationType(juce::Justification::centred); lenLbl.setColour(juce::Label::textColourId, col::text); lenLbl.setFont(juce::FontOptions(14.f, juce::Font::bold));
-    for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &kitBox, &machBox, &styleBox, &syncBox, &baseBox, &prevB, &nextB, &playB, &recB, &clkB, &keepB,
+    for (auto* c : std::initializer_list<juce::Component*> { &saveB, &saveAsB, &renameB, &presetBox, &kitBox, &machBox, &styleBox, &syncBox, &baseBox, &prevB, &nextB, &playB, &recB, &clkB, &keepB,
             &genB, &mutB, &lkB, &sndB, &kitRB, &clrTB, &clrB, &undoB, &lenDn, &lenUp, &accB, &lockB, &unlockB, &muteB, &lenLbl, &lcd, &scope, &pads, &steps, &grid }) {
         content.addAndMakeVisible(c); c->setWantsKeyboardFocus(false); }
     for (auto* k : pknobs) k->s.setWantsKeyboardFocus(false); for (auto* e : encs) e->s.setWantsKeyboardFocus(false);
@@ -263,7 +267,7 @@ void PerkEditor::setPage(int p) { page = p; for (int i = 0; i < 4; ++i) pageB[i]
 void PerkEditor::refreshAll() {
     const int m = proc.kit.mach[cur];
     machBox.setSelectedId(m + 1, juce::dontSendNotification);
-    presetBox.setSelectedItemIndex(proc.currentPreset, juce::dontSendNotification);
+    rebuildPresetList();
     if (proc.currentKit >= 0) kitBox.setSelectedItemIndex(proc.currentKit, juce::dontSendNotification); else kitBox.setSelectedId(0, juce::dontSendNotification);
     for (int i = 0; i < 4; ++i) { shapeB[i]->setToggleState(proc.kit.shape[cur] == i, juce::dontSendNotification); spageB[i]->setEnabled(i * 16 < proc.kit.len[cur]); spageB[i]->setToggleState(i == spage, juce::dontSendNotification); }
     lockB.setToggleState(lockMode, juce::dontSendNotification);
@@ -279,6 +283,68 @@ void PerkEditor::refreshAll() {
         e->refresh();
     }
     lcd.repaint(); steps.repaint(); grid.repaint(); pads.repaint();
+}
+
+// ---- lista: presets de fábrica (id 1..) + MIS KITS (id 1000+, numerados como su Program Change)
+void PerkEditor::rebuildPresetList() {
+    auto files = proc.userKits(); bool same = files.size() == kitFiles.size(); for (int i = 0; same && i < files.size(); ++i) same = files[i] == kitFiles[i];
+    if (!same || presetBox.getNumItems() == 0) {
+        kitFiles = files; presetBox.clear(juce::dontSendNotification);
+        presetBox.addSectionHeading("PRESETS");
+        for (int i = 0; i < proc.getNumPrograms(); ++i) presetBox.addItem(proc.getProgramName(i), i + 1);
+        presetBox.addSectionHeading("MIS KITS");
+        if (kitFiles.isEmpty()) { presetBox.addItem(juce::String::fromUTF8("(aún no hay: pulsa GUARDAR)"), 999); presetBox.setItemEnabled(999, false); }
+        for (int i = 0; i < kitFiles.size(); ++i) presetBox.addItem(juce::String(i + 1) + juce::String::fromUTF8(" · ") + kitFiles[i].getFileNameWithoutExtension(), 1000 + i);
+    }
+    presetBox.setSelectedId(currentItem(), juce::dontSendNotification);
+}
+int PerkEditor::currentItem() const {
+    if (proc.userKitName.isNotEmpty()) { for (int i = 0; i < kitFiles.size(); ++i) if (kitFiles[i].getFileNameWithoutExtension() == proc.userKitName) return 1000 + i; return 0; }
+    return proc.currentPreset + 1;
+}
+void PerkEditor::loadItem(int id) {
+    if (id >= 1000 && id - 1000 < kitFiles.size()) proc.loadUserKit(kitFiles[id - 1000]);
+    else if (id >= 1 && id <= proc.getNumPrograms()) proc.loadPreset(id - 1);
+    refreshAll();
+}
+void PerkEditor::stepItem(int d) {
+    juce::Array<int> ids; for (int i = 1; i <= proc.getNumPrograms(); ++i) ids.add(i); for (int i = 0; i < kitFiles.size(); ++i) ids.add(1000 + i);
+    const int at = juce::jmax(0, ids.indexOf(currentItem())); loadItem(ids[(at + d + ids.size()) % ids.size()]);
+}
+void PerkEditor::quickSave() {
+    if (proc.userKitName.isNotEmpty()) { proc.saveUserKit(proc.userKitName); refreshAll(); }
+    else askSave(false);
+}
+void PerkEditor::askName(const juce::String& title, const juce::String& msg, const juce::String& def, const juce::String& okText, std::function<void(juce::String)> done) {
+    auto* w = new juce::AlertWindow(title, msg, juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor("name", def, "Nombre");
+    w->addButton(okText, 1, juce::KeyPress(juce::KeyPress::returnKey)); w->addButton("Cancelar", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<PerkEditor> safe(this);
+    w->enterModalState(true, juce::ModalCallbackFunction::create([safe, w, done](int r) {
+        if (r != 1 || safe == nullptr) return;
+        const auto name = juce::File::createLegalFileName(w->getTextEditorContents("name").trim()); if (name.isNotEmpty()) done(name); }), true);
+}
+void PerkEditor::askSave(bool asCopy) {
+    juce::String def = proc.userKitName.isNotEmpty() ? (asCopy ? proc.userKitName + " 2" : proc.userKitName) : "Mi kit " + juce::String(kitFiles.size() + 1);
+    if (asCopy) for (int n = 2; proc.kitsDir().getChildFile(def + ".perkusio").existsAsFile() && proc.userKitName.isNotEmpty(); ++n) def = proc.userKitName + " " + juce::String(n + 1);
+    juce::Component::SafePointer<PerkEditor> safe(this);
+    askName(asCopy ? juce::String::fromUTF8("Guardar como") : juce::String::fromUTF8("Guardar kit"),
+            juce::String::fromUTF8("Se guardan las 16 pistas (máquina, sonido y nombre), el patrón, los locks, los mutes, el tempo y los efectos.\nCarpeta: Documentos\\Emuladores\\Perkusio\\Kits"),
+            def, "Guardar", [safe](juce::String name) {
+        if (safe == nullptr) return;
+        auto doSave = [safe, name] { if (safe != nullptr) { safe->proc.saveUserKit(name); safe->refreshAll(); } };
+        if (safe->proc.kitsDir().getChildFile(name + ".perkusio").existsAsFile())
+            juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::QuestionIcon, "Ya existe", juce::String::fromUTF8("Ya hay un kit llamado \"") + name + juce::String::fromUTF8("\". ¿Lo sustituyo?"), "Sustituir", "Cancelar", safe.getComponent(),
+                juce::ModalCallbackFunction::create([doSave](int ok) { if (ok == 1) doSave(); }));
+        else doSave(); });
+}
+void PerkEditor::askRename() {
+    if (proc.userKitName.isEmpty()) { proc.status = juce::String::fromUTF8("Primero guarda el kit (o carga uno de MIS KITS) para poder renombrarlo"); return; }
+    juce::Component::SafePointer<PerkEditor> safe(this);
+    askName("Renombrar kit", juce::String::fromUTF8("Nuevo nombre para \"") + proc.userKitName + "\":", proc.userKitName, "Renombrar", [safe](juce::String name) {
+        if (safe == nullptr) return;
+        if (safe->proc.kitsDir().getChildFile(name + ".perkusio").existsAsFile()) { safe->proc.status = juce::String::fromUTF8("Ya hay un kit llamado ") + name; return; }
+        safe->proc.renameUserKit(name); safe->refreshAll(); });
 }
 
 void PerkEditor::timerCallback() {
@@ -312,7 +378,7 @@ void PerkEditor::paint(juce::Graphics& g) {
     g.setColour(col::text); g.setFont(juce::FontOptions(30.f, juce::Font::bold)); g.drawText("PERKUSIO", 20, 8, 170, 36, juce::Justification::centredLeft);
     g.setColour(col::red); g.drawText("-16", 178, 8, 70, 36, juce::Justification::centredLeft);
     g.setColour(col::dim); g.setFont(juce::FontOptions(11.f)); g.drawText(juce::String::fromUTF8("CAJA DE RITMOS · 16 PISTAS · LOCKS POR PASO"), 22, 44, 330, 14, juce::Justification::centredLeft);
-    g.drawText("KIT", 300, 2, 60, 14, juce::Justification::centredLeft); g.drawText("PRESET", 560, 2, 60, 14, juce::Justification::centredLeft);
+    g.drawText("KIT", 300, 2, 60, 14, juce::Justification::centredLeft); g.drawText("PRESET / MIS KITS", 560, 2, 160, 14, juce::Justification::centredLeft);
     g.drawText(juce::String::fromUTF8("Teclado: 1234 QWER ASDF ZXCV tocan las pistas (Mayús = acento) · ↑↓ pista · espacio PLAY · clic derecho en un paso = lock"), 20, H - 16, 900, 14, juce::Justification::centredLeft);
 }
 
@@ -322,6 +388,7 @@ void PerkEditor::resized() {
     // cabecera
     kitBox.setBounds(300, 18, 230, 28); keepB.setBounds(300, 48, 120, 20);
     presetBox.setBounds(560, 18, 240, 28); prevB.setBounds(804, 18, 28, 28); nextB.setBounds(836, 18, 28, 28);
+    saveB.setBounds(560, 49, 88, 22); saveAsB.setBounds(652, 49, 108, 22); renameB.setBounds(764, 49, 100, 22);
     lcd.setBounds(876, 8, 300, 66); scope.setBounds(1186, 8, 164, 66);
     // fila 1
     at("tr", 10, 84, 300, 176);

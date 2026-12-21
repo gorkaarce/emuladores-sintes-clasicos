@@ -13,8 +13,9 @@ Sintetizadores en versión nativa para Windows: **VST3**, **CLAP** y aplicación
 - **Mutes por voz como parámetros** (Trueno: Mute voz 1-4 y Mute muestra; Perkusio: Mute pista 1-16). Se pueden asignar a los botones del controlador o automatizar en Bitwig, y siguen sincronizados con los botones de la pantalla. Un mute no corta el golpe que ya suena: actúa desde el siguiente paso.
 - **Program Change cambia de patrón al empezar el compás**, sin tocar el sonido, el tempo ni los mutes:
   - Trueno: el número va al kit de MIS KITS con ese número en la lista (1 · …, 2 · …). Si tu controlador cuenta desde 0, el valor 0 es el kit 1.
-  - Perkusio: carga el patrón del preset de fábrica con ese número (el primero es el 1, o 0 si tu controlador cuenta desde 0).
-  - Parámetro **Program Change**: "Patrón de mis kits" / "Solo patrón" (por defecto) o "Preset completo" (el comportamiento anterior).
+  - Perkusio: igual, con sus MIS KITS. Si prefieres los patrones de fábrica, pon el parámetro Program Change en "Patrón de presets".
+  - Parámetro **Program Change**: "Patrón de mis kits" (por defecto), "Patrón de presets" (solo Perkusio) o "Preset completo" (el comportamiento anterior).
+- **MIS KITS en el Perkusio**: GUARDAR, GUARDAR COMO y RENOMBRAR, como en el Trueno. Se guardan las 16 pistas (máquina, sonido y nombre), el patrón, los locks, los mutes, el tempo y los efectos en Documentos\Emuladores\Perkusio\Kits. Con "Mantener kit" encendido, al cargar uno de tus kits se carga solo el patrón y el sonido sigue.
 - Con el reloj en **Host**, arrancan y paran con Bitwig.
 
 ## Descargar

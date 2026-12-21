@@ -27,6 +27,15 @@ public:
     // acciones de la interfaz (hilo de mensajes)
     void loadPreset(int i);
     void queuePresetPattern(int i);
+    // MIS KITS (Documentos\Emuladores\Perkusio\Kits\*.perkusio): sonido + patrón + locks + ajustes
+    juce::String userKitName;
+    juce::File kitsDir() const;
+    juce::Array<juce::File> userKits() const;
+    bool saveUserKit(const juce::String& name);
+    bool renameUserKit(const juce::String& name);
+    bool loadUserKit(const juce::File& f);
+    bool queueUserPattern(int n);
+    juce::ValueTree makeState();
     static juce::StringArray kitNames();
     void loadKit(int i);
     void snapshot();

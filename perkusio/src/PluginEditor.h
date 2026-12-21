@@ -58,6 +58,11 @@ public:
 private:
     void timerCallback() override;
     void setPage(int p);
+    void rebuildPresetList(); int currentItem() const; void loadItem(int id); void stepItem(int d);
+    void quickSave(); void askSave(bool asCopy); void askRename();
+    void askName(const juce::String& title, const juce::String& msg, const juce::String& def, const juce::String& okText, std::function<void(juce::String)> done);
+    juce::Array<juce::File> kitFiles;
+    juce::TextButton saveB { "GUARDAR" }, saveAsB { "GUARDAR COMO" }, renameB { "RENOMBRAR" };
     pkui::Look look;
     juce::Component content;
     juce::OwnedArray<pkui::Panel> panels; juce::OwnedArray<pkui::PKnob> pknobs; juce::OwnedArray<pkui::Enc> encs;
