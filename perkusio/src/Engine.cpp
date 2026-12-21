@@ -213,6 +213,12 @@ void Engine::trig(int t, float vel, int step, long abs, const Params& P) {
     startVoice(*slot, t, m, p, vel); S[(size_t) t].quiet = 0; trigCount[t]++;
 }
 
+void Engine::applyPattern(const KitData& d) {
+    for (int t = 0; t < NT; ++t) { kit.len[t] = d.len[t];
+        for (int s = 0; s < MAXLEN; ++s) { kit.st[t][s] = d.st[t][s]; for (int p = 0; p < NP; ++p) kit.lk[t][s][p] = d.lk[t][s][p]; } }
+    patChanged = true;
+}
+
 void Engine::schedStep(long a, const Params& P, double sd, double at) {
     const double T = at + ((a & 1) ? P.swing * .5 * sd : 0.0);
     for (int t = 0; t < NT; ++t) {
@@ -266,6 +272,7 @@ void Engine::process(juce::AudioBuffer<float>& out, juce::MidiBuffer& midi, cons
     eLp.set(0, f, em(m[2], 500, 12000), .7f); eLp2.set(0, f, em(m[2], 500, 12000), .7f);
     for (auto& r : rTone) r.set(0, f, em(m[6], 1500, 16000), .5f);
     comp.setParams(-P.comp * 30.f, 1.f + P.comp * 7.f);
+    if (!running) nextPat.pop([this](const KitData& d) { applyPattern(d); });
     // pads de la interfaz
     { int s1, z1, s2, z2; padFifo.prepareToRead(padFifo.getNumReady(), s1, z1, s2, z2);
       auto hit = [&](int code) { const int t = code / 1000; const float vel = (float) (code % 1000) / 100.f;
@@ -292,7 +299,8 @@ void Engine::process(juce::AudioBuffer<float>& out, juce::MidiBuffer& midi, cons
             running = wasRunning = r; if (r) pos = clockIn.beats(now) * 4.0;
         }
         if (running) {
-            while (pos >= (double) nextIdx) { schedStep(nextIdx, P, sd, now); ++nextIdx; nPend = 1; }
+            while (pos >= (double) nextIdx) { if (nextIdx % 16 == 0) nextPat.pop([this](const KitData& d) { applyPattern(d); });
+                schedStep(nextIdx, P, sd, now); ++nextIdx; nPend = 1; }
             pos += inc;
         }
         if (nPend > 0) { nPend = 0; for (auto& p : pend) if (p.used) { if (p.at <= now) { p.used = false; trig(p.t, p.vel, p.step, p.abs, P); } else ++nPend; } }

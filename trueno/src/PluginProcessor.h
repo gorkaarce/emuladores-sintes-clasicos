@@ -59,6 +59,7 @@ public:
     juce::Array<juce::File> userKits() const;
     bool saveUserKit(const juce::String& name);
     bool loadUserKit(const juce::File& f);
+    bool queueUserPattern(int n);
     bool renameUserKit(const juce::String& name);
     juce::String userKitName; bool keepPattern = false;
     std::shared_ptr<trn::SampleData> sample() const { return cur; }
@@ -76,6 +77,7 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void timerCallback() override;
+    std::atomic<float>* pMute[trn::NT] {}; std::atomic<bool> lastMute[trn::NT] {}; int patSeen = 0; juce::String queuedName;
     void sortSlices(std::vector<int>& v);
     void genTrack(int t, int style);
     juce::ValueTree makeState();

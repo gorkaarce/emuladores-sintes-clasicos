@@ -5,6 +5,7 @@
 #include <vector>
 #include <memory>
 #include "../../common/MidiClock.h"
+#include "../../common/PatternQueue.h"
 
 // Trueno TD-4: caja de ritmos y drones de 4 voces híbridas (motor digital + filtro multimodo analógico
 // con overdrive), BBD, compresor óptico, LFO y un quinto canal de muestras troceables.
@@ -138,6 +139,9 @@ public:
     std::atomic<int> curIdx[NT]; std::atomic<int> trigCount[NT] {}; std::atomic<bool> playingNow { false }, patChanged { false };
     std::atomic<double> bpmNow { 120 }; std::atomic<float> gr { 0 }, outLvl { 0 }, lfoNow { 0 }; std::atomic<int> sPlayPos { -1 }, sSlice { -1 };
     std::atomic<long> globalStep { -1 };
+    // patrón siguiente (Program Change): entra al empezar el compás, sin tocar sonido ni mutes
+    emu::PatternQueue<KitData> nextPat;
+    void applyPattern(const KitData& d);
 
 private:
     Kit& kit; double fs = 48000; juce::Random rnd;

@@ -4,6 +4,7 @@
 #include <array>
 #include <vector>
 #include "../../common/MidiClock.h"
+#include "../../common/PatternQueue.h"
 
 namespace perk {
 
@@ -135,6 +136,9 @@ public:
     // audio → interfaz
     std::atomic<long> curAbs { -1 }; std::atomic<bool> playingNow { false }; std::atomic<double> bpmNow { 120 };
     std::atomic<int> trigCount[NT] {}; std::atomic<bool> patChanged { false }; std::atomic<int> lastMidiNote { -1 };
+    // patrón siguiente (Program Change): solo pasos, longitudes y locks; entra al empezar el compás
+    emu::PatternQueue<KitData> nextPat;
+    void applyPattern(const KitData& d);
     juce::AbstractFifo scopeFifo { 4096 }; std::vector<float> scopeBuf = std::vector<float>(4096);
     void mutate(float str, juce::Random& r);
     std::array<float, NP> effective(int t, int step, long abs, bool jitter);

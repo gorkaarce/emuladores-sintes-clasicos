@@ -9,6 +9,14 @@ Sintetizadores en versión nativa para Windows: **VST3**, **CLAP** y aplicación
 - **Trueno TD-4**: caja de ritmos y drones de 4 voces híbridas inspirada en el Pērkons HD-01 (3 algoritmos × 3 modos por voz, VCF LP/BP/HP y overdrive por voz, BBD, compresor óptico, LFO), con secuenciador euclídeo y un quinto canal de muestras que se trocean al vuelo.
 - **Perkusio-16**: caja de ritmos de 16 pistas con 13 motores de síntesis, locks por paso, generador por estilos y kits clásicos (estilo 808, 909, 707, 606 y CR-78).
 
+### Pinchar en directo (Trueno y Perkusio)
+- **Mutes por voz como parámetros** (Trueno: Mute voz 1-4 y Mute muestra; Perkusio: Mute pista 1-16). Se pueden asignar a los botones del controlador o automatizar en Bitwig, y siguen sincronizados con los botones de la pantalla. Un mute no corta el golpe que ya suena: actúa desde el siguiente paso.
+- **Program Change cambia de patrón al empezar el compás**, sin tocar el sonido, el tempo ni los mutes:
+  - Trueno: el número va al kit de MIS KITS con ese número en la lista (1 · …, 2 · …). Si tu controlador cuenta desde 0, el valor 0 es el kit 1.
+  - Perkusio: carga el patrón del preset de fábrica con ese número (el primero es el 1, o 0 si tu controlador cuenta desde 0).
+  - Parámetro **Program Change**: "Patrón de mis kits" / "Solo patrón" (por defecto) o "Preset completo" (el comportamiento anterior).
+- Con el reloj en **Host**, arrancan y paran con Bitwig.
+
 ## Descargar
 Pestaña **Actions** → última ejecución en verde → al final, **Emuladores-Windows** (zip).
 

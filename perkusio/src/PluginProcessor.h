@@ -26,6 +26,7 @@ public:
 
     // acciones de la interfaz (hilo de mensajes)
     void loadPreset(int i);
+    void queuePresetPattern(int i);
     static juce::StringArray kitNames();
     void loadKit(int i);
     void snapshot();
@@ -53,6 +54,7 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void timerCallback() override;
+    std::atomic<float>* pMute[perk::NT] {}; std::atomic<bool> lastMute[perk::NT] {}; int patSeen = 0; juce::String queuedName;
     std::vector<std::unique_ptr<perk::KitData>> undoStack;
     juce::Random rnd; double sr = 48000; int irKey = -1;
     emu::ClockOut clockOut;

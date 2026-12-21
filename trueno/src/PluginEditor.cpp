@@ -439,7 +439,7 @@ void TruenoEditor::rebuildPresetList() {
         for (int i = 0; i < proc.getNumPrograms(); ++i) presetBox.addItem(proc.getProgramName(i), i + 1);
         presetBox.addSectionHeading(U("MIS KITS"));
         if (kitFiles.isEmpty()) { presetBox.addItem(U("(aún no hay: pulsa GUARDAR)"), 999); presetBox.setItemEnabled(999, false); }
-        for (int i = 0; i < kitFiles.size(); ++i) presetBox.addItem(kitFiles[i].getFileNameWithoutExtension(), 1000 + i);
+        for (int i = 0; i < kitFiles.size(); ++i) presetBox.addItem(juce::String(i + 1) + U(" · ") + kitFiles[i].getFileNameWithoutExtension(), 1000 + i); // número = Program Change
     }
     presetBox.setSelectedId(currentItem(), juce::dontSendNotification);
 }

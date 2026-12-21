@@ -42,6 +42,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TruenoProcessor::layout() {
     addC("sync", "Reloj", { "Interno", "Host", "MIDI" }, 0);
     addB("clockOut", "Enviar reloj MIDI", false);
     addB("run", "Play", false);
+    for (int t = 0; t < NT; ++t) addB("mute" + juce::String(t + 1), t < 4 ? "Mute voz " + juce::String(t + 1) : U("Mute muestra"), false);
+    addC("pcMode", "Program Change", { U("Patrón de mis kits"), "Preset completo" }, 0);
     return l;
 }
 
@@ -52,6 +54,7 @@ TruenoProcessor::TruenoProcessor()
     formats.registerBasicFormats();
     for (int t = 0; t < NT; ++t) { for (int k = 0; k < NK; ++k) pv[t][k] = apvts.getRawParameterValue(vid(t, k));
         pa[t] = apvts.getRawParameterValue(sid(t, "algo")); pm[t] = apvts.getRawParameterValue(sid(t, "mode")); pf[t] = apvts.getRawParameterValue(sid(t, "vcf")); }
+    for (int t = 0; t < NT; ++t) pMute[t] = apvts.getRawParameterValue("mute" + juce::String(t + 1));
     loadPreset(0); undoStack.clear();
     startTimerHz(15);
 }
@@ -80,8 +83,12 @@ void TruenoProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuff
     P.syncMode = juce::jlimit(0, 2, (int) param("sync")); P.run = param("run") > .5f; P.rec = rec;
     bool playing = false; double ppq = 0, bpm = 120;
     if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) { playing = pos->getIsPlaying(); if (auto p = pos->getPpqPosition()) ppq = *p; if (auto b = pos->getBpm()) bpm = *b; }
+    // mutes: el parámetro manda cuando cambia (controlador, automatización); la interfaz lo sincroniza en timerCallback
+    for (int t = 0; t < NT; ++t) { const bool b = pMute[t]->load() > .5f; if (b != lastMute[t].load()) { lastMute[t] = b; kit.mute[t] = b; } }
+    const bool pcPattern = param("pcMode") < .5f;
     for (const auto ev : midi) { const auto m = ev.getMessage(); if (m.isProgramChange()) { const int pr = m.getProgramChangeNumber();
-        juce::MessageManager::callAsync([this, pr] { if (pr < NUM_PRESETS) loadPreset(pr); }); } }
+        if (pcPattern) juce::MessageManager::callAsync([this, pr] { queueUserPattern(pr); });
+        else juce::MessageManager::callAsync([this, pr] { if (pr < NUM_PRESETS) loadPreset(pr); }); } }
     // entrada (para grabar en el canal de muestras)
     const juce::AudioBuffer<float>* inPtr = nullptr; juce::AudioBuffer<float> inView; const int ns = buf.getNumSamples();
     if (ns <= inCopy.getNumSamples()) { bool any = false;
@@ -104,6 +111,9 @@ void TruenoProcessor::setParam(const juce::String& id, float v) {
 
 // ---------------- grabación terminada → muestra nueva troceada por pasos
 void TruenoProcessor::timerCallback() {
+    // mute cambiado desde la interfaz o al cargar → parámetro (para que el controlador y Bitwig lo vean)
+    for (int t = 0; t < NT; ++t) { const bool m = kit.mute[t]; if (m != lastMute[t].load()) { lastMute[t] = m; setParam("mute" + juce::String(t + 1), m ? 1.f : 0.f); } }
+    if (const int a = engine.nextPat.applied.load(); a != patSeen) { patSeen = a; if (queuedName.isNotEmpty()) say(U("Patrón: ") + queuedName); queuedName.clear(); ++version; }
     if (engine.recState.load() == 3) {
         const int n = engine.recLen.load();
         if (n > 256) {
@@ -370,9 +380,8 @@ juce::ValueTree TruenoProcessor::makeState() {
 void TruenoProcessor::getStateInformation(juce::MemoryBlock& data) { if (auto x = makeState().createXml()) copyXmlToBinary(*x, data); }
 
 // pattern: pasos y ajustes de pista · sound: sonidos de las voces y la muestra
-void TruenoProcessor::applyKit(const juce::ValueTree& k, bool pattern, bool sound, const juce::File& base) {
-    if (!k.isValid()) return;
-    if (pattern) for (int t = 0; t < NT && t < k.getNumChildren(); ++t) { auto tr = k.getChild(t);
+static void readPattern(Kit& kit, const juce::ValueTree& k) {
+    for (int t = 0; t < NT && t < k.getNumChildren(); ++t) { auto tr = k.getChild(t);
         kit.len[t] = juce::jlimit(1, MAXLEN, (int) tr.getProperty("len", 16)); kit.speed[t] = juce::jlimit(0, 8, (int) tr.getProperty("speed", 4)); kit.dir[t] = juce::jlimit(0, 3, (int) tr.getProperty("dir", 0));
         kit.shuf[t] = juce::jlimit(0, 15, (int) tr.getProperty("shuf", 0)); kit.mute[t] = (bool) tr.getProperty("mute", false); kit.eucK[t] = (int) tr.getProperty("eK", 4); kit.eucRot[t] = (int) tr.getProperty("eR", 0); kit.eucOn[t] = (bool) tr.getProperty("eOn", false);
         const auto s = tr.getProperty("st").toString(), ra = tr.getProperty("rat").toString(), co = tr.getProperty("cond").toString();
@@ -380,6 +389,11 @@ void TruenoProcessor::applyKit(const juce::ValueTree& k, bool pattern, bool soun
             if (i < ra.length()) kit.rat[t][i] = (uint8_t) juce::jlimit(1, 5, (int) (ra[i] - '0')); if (i < co.length()) kit.cond[t][i] = (uint8_t) juce::jlimit(0, 12, (int) (co[i] - 'a')); }
         auto lt = juce::StringArray::fromTokens(tr.getProperty("lk").toString(), " ", ""); lt.removeEmptyStrings();
         for (auto& e : lt) { auto p = juce::StringArray::fromTokens(e, ":", ""); if (p.size() == 3) { const int i = p[0].getIntValue(), q = p[1].getIntValue(); if (i >= 0 && i < MAXLEN && q >= 0 && q < NK) kit.lk[t][i][q] = p[2].getFloatValue(); } } }
+}
+
+void TruenoProcessor::applyKit(const juce::ValueTree& k, bool pattern, bool sound, const juce::File& base) {
+    if (!k.isValid()) return;
+    if (pattern) readPattern(kit, k);
     if (sound) {
         const auto path = k.getProperty("sample").toString();
         juce::File f; if (path.isNotEmpty()) f = juce::File::isAbsolutePath(path) ? juce::File(path) : base.getChildFile(path);
@@ -463,10 +477,26 @@ bool TruenoProcessor::loadUserKit(const juce::File& f) {
     for (int i = 0; i < st.getNumChildren(); ++i) { auto c = st.getChild(i); if (!c.hasProperty("id")) continue;
         const auto id = c.getProperty("id").toString();
         if (id == "run" || id == "sync" || id == "clockOut" || id == "recSrc" || id == "recBars") continue;
-        if (!pat && (id == "bpm" || id == "groove")) continue;
+        if (!pat && (id == "bpm" || id == "groove" || id.startsWith("mute"))) continue;
+        if (id == "pcMode") continue;
         if (auto* p = apvts.getParameter(id)) { p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1((float) c.getProperty("value"))); p->endChangeGesture(); } }
     applyKit(k, pat, true, f.getParentDirectory());
     userKitName = f.getFileNameWithoutExtension(); say(U("Kit: ") + userKitName + (pat ? juce::String() : U(" (patrón mantenido)"))); ++version;
+    return true;
+}
+
+// Program Change n → patrón del kit n de MIS KITS (por orden de la lista, el primero es 0).
+// Cambia pasos, locks y ajustes de pista; el sonido, el tempo y los mutes siguen como están. Entra al empezar el compás.
+bool TruenoProcessor::queueUserPattern(int n) {
+    const auto kits = userKits();
+    if (n < 0 || n >= kits.size()) { say(U("Program Change ") + juce::String(n) + U(": no hay kit ") + juce::String(n + 1) + U(" en MIS KITS")); return false; }
+    auto xml = juce::XmlDocument::parse(kits[n]); if (!xml) return false;
+    auto st = juce::ValueTree::fromXml(*xml); auto k = st.getChildWithName("KIT"); if (!k.isValid()) return false;
+    auto tmp = std::make_unique<Kit>(); readPattern(*tmp, k);
+    auto d = std::make_unique<KitData>(); d->from(*tmp);
+    snapshot(); queuedName = kits[n].getFileNameWithoutExtension();
+    engine.nextPat.push(*d);
+    say(U("Siguiente patrón: ") + queuedName + (engine.playingNow.load() ? U(" (entra al empezar el compás)") : juce::String()));
     return true;
 }
 

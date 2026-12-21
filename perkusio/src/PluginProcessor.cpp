@@ -28,14 +28,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout PerkProcessor::layout() {
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "clockOut", 1 }, "Enviar reloj MIDI", false));
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "run", 1 }, "Play", false));
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "keepKit", 1 }, "Mantener kit", false));
+    for (int t = 0; t < NT; ++t) l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { "mute" + juce::String(t + 1), 1 }, "Mute pista " + juce::String(t + 1), false));
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { "pcMode", 1 }, "Program Change", juce::StringArray { juce::String::fromUTF8("Solo patrón"), "Preset completo" }, 0));
     return l;
 }
 
 PerkProcessor::PerkProcessor()
     : AudioProcessor(BusesProperties().withOutput("Salida", juce::AudioChannelSet::stereo(), true)), apvts(*this, nullptr, "PERKUSIO", layout()) {
     for (int t = 0; t < NT; ++t) names[t] = DEF_NAME[t];
+    for (int t = 0; t < NT; ++t) pMute[t] = apvts.getRawParameterValue("mute" + juce::String(t + 1));
     loadPreset(0); undoStack.clear();
-    startTimerHz(8);
+    startTimerHz(15);
 }
 
 int PerkProcessor::getNumPrograms() { return NUM_PRESETS; }
@@ -44,6 +47,8 @@ const juce::String PerkProcessor::getProgramName(int i) { return i >= 0 && i < N
 void PerkProcessor::prepareToPlay(double s, int bs) { sr = s; engine.prepare(s, bs); irKey = -1; timerCallback(); }
 
 void PerkProcessor::timerCallback() {
+    for (int t = 0; t < NT; ++t) { const bool m = kit.mute[t]; if (m != lastMute[t].load()) { lastMute[t] = m; if (auto* p = apvts.getParameter("mute" + juce::String(t + 1))) { p->beginChangeGesture(); p->setValueNotifyingHost(m ? 1.f : 0.f); p->endChangeGesture(); } } }
+    if (const int a = engine.nextPat.applied.load(); a != patSeen) { patSeen = a; if (queuedName.isNotEmpty()) status = juce::String::fromUTF8("Patrón: ") + queuedName; queuedName.clear(); presetChanged = true; }
     const int key = juce::roundToInt(param("mas4") * 20) * 100 + juce::roundToInt(param("mas5") * 20);
     if (key != irKey) { irKey = key; engine.setIR(param("mas4"), param("mas5")); }
 }
@@ -58,8 +63,10 @@ void PerkProcessor::processBlock(juce::AudioBuffer<float>& buf, juce::MidiBuffer
     bool playing = false; double ppq = 0, bpm = 120;
     if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) { playing = pos->getIsPlaying(); if (auto p = pos->getPpqPosition()) ppq = *p; if (auto b = pos->getBpm()) bpm = *b; }
     // cambio de programa por MIDI
+    for (int t = 0; t < NT; ++t) { const bool b = pMute[t]->load() > .5f; if (b != lastMute[t].load()) { lastMute[t] = b; kit.mute[t] = b; } }
+    const bool pcPattern = param("pcMode") < .5f;
     for (const auto ev : midi) { const auto m = ev.getMessage(); if (m.isProgramChange()) { const int pr = m.getProgramChangeNumber();
-        juce::MessageManager::callAsync([this, pr] { if (pr < NUM_PRESETS) loadPreset(pr); }); } }
+        juce::MessageManager::callAsync([this, pr, pcPattern] { if (pr >= NUM_PRESETS) return; if (pcPattern) queuePresetPattern(pr); else loadPreset(pr); }); } }
     buf.clear();
     engine.process(buf, midi, P, playing, ppq, bpm);
     midi.clear();
@@ -83,6 +90,19 @@ void PerkProcessor::loadPreset(int i) {
     setParam("prob", pr.R[0]); setParam("rat", pr.R[1]); setParam("mut", pr.R[2]); setParam("rlk", pr.R[3]);
     if (!keep) currentKit = -1;
     engine.patChanged = true; presetChanged = true; status = juce::String::fromUTF8(pr.name);
+}
+
+// Program Change n → patrón del preset n (pasos, longitudes y locks); el sonido, el tempo y los mutes siguen. Entra al empezar el compás.
+void PerkProcessor::queuePresetPattern(int i) {
+    if (i < 0 || i >= NUM_PRESETS) return;
+    const auto& pr = PRESETS[i];
+    auto d = std::make_unique<KitData>(); d->from(kit);
+    for (int t = 0; t < NT; ++t) { d->len[t] = pr.len[t];
+        for (int s = 0; s < MAXLEN; ++s) { d->st[t][s] = (uint8_t) (pr.st[t][s] - '0'); for (int p = 0; p < NP; ++p) d->lk[t][s][p] = NaNf; } }
+    for (int k = 0; k < pr.numLocks; ++k) { const auto& L = pr.locks[k]; d->lk[L.t][L.step][L.p] = L.v; }
+    snapshot(); queuedName = juce::String::fromUTF8(pr.name);
+    engine.nextPat.push(*d);
+    status = juce::String::fromUTF8("Siguiente patrón: ") + queuedName;
 }
 
 juce::StringArray PerkProcessor::kitNames() {

@@ -343,6 +343,12 @@ void Engine::schedTrack(int t, long c, const Params& P, double stepLen, double a
     for (int i = 0; i < r && nPend < NPEND; ++i) pend[(size_t) nPend++] = { T + (double) i * stepLen / r, t, vel * (1.f - .1f * (float) i), idx, true };
 }
 
+void Engine::applyPattern(const KitData& d) {
+    bool mu[NT]; for (int t = 0; t < NT; ++t) mu[t] = kit.mute[t];
+    d.to(kit); for (int t = 0; t < NT; ++t) kit.mute[t] = mu[t];
+    patChanged = true;
+}
+
 void Engine::trig(int t, float vel, int idx, const Params& P, int forceSlice) {
     if (t < 4) {
         auto& v = V[(size_t) t];
@@ -371,6 +377,7 @@ void Engine::process(juce::AudioBuffer<float>& out, const juce::AudioBuffer<floa
         if (!running && wasRunning) { for (auto& c : curIdx) c = -1; nPend = 0; globalStep = -1; }
         wasRunning = running;
     }
+    if (!running) nextPat.pop([this](const KitData& d) { applyPattern(d); });
     lofiOn = P.lofi; vcfS = P.vcf[4];
     // grabación al vuelo
     if (recCancel.exchange(false)) recState = 0;
@@ -450,6 +457,7 @@ void Engine::process(juce::AudioBuffer<float>& out, const juce::AudioBuffer<floa
         if (running) {
             while (pos >= (double) nextG) {
                 if (recState == 1 && nextG % 16 == 0) { recState = 2; recLen = 0; }
+                if (nextG % 16 == 0) nextPat.pop([this](const KitData& d) { applyPattern(d); });
                 globalStep = nextG; ++nextG;
             }
             for (int t = 0; t < NT; ++t) {
